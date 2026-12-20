@@ -1,0 +1,4 @@
+# Coach's own source document stays private (the repo is public for free GitHub Pages)
+*.docx
+*.xlsx
+.claude/
