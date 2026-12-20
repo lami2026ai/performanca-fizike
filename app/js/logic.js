@@ -103,3 +103,66 @@ export function eccentricCheck(daysToMatch, muscle, minDays) {
   }
   return { code: 'po', label: 'Po', reason: `MD-${daysToMatch} (≥ ${minDays} ditë) dhe muskul i freskët: ekscentrik i plotë.` };
 }
+
+// ---------- Microcycle ----------
+// Offset of a date from match day in days: -4 = MD-4, 0 = MD, +1 = MD+1.
+export const mdOffset = (dateIso, matchIso) => dayNum(dateIso) - dayNum(matchIso);
+export const mdLabel = (off) => (off === 0 ? 'MD' : off < 0 ? `MD${off}` : `MD+${off}`);
+
+// Reads a library "vendi në javë" text ("MD-4 / MD-3", "Deri MD-1", "Çdo ditë", "MD-4 ose më herët")
+// and says whether day N (as in MD-N, N > 0) fits it. null = text gives no rule.
+export function mdFits(mdText, n) {
+  const t = String(mdText || '').toLowerCase();
+  if (!t.trim()) return null;
+  if (t.includes('çdo ditë') || t.includes('cdo dite')) return true;
+  const nums = [...t.matchAll(/md-(\d+)/g)].map((m) => Number(m[1]));
+  if (!nums.length) return null;
+  if (t.includes('deri')) return n >= Math.min(...nums);
+  if (t.includes('më herët') || t.includes('me heret')) return n >= Math.min(...nums);
+  return nums.includes(n);
+}
+
+const RANK = { po: 0, kufizuar: 1, jo: 2 };
+export const worst = (list) => list.reduce((w, r) => (RANK[r.code] > RANK[w.code] ? r : w), { code: 'po', label: 'Po', reason: 'Asnjë kundërshti me rregullat.' });
+
+// Check one exercise placed on a day. cat = its category, minDays = eccentric rule.
+export function placeCheck(exercise, category, off, minDays, eccentricCatId) {
+  const name = exercise.name;
+  if (off === 0) return { code: 'kufizuar', label: 'Kufizuar', reason: `${name}: dita e ndeshjes, vetëm aktivizim.` };
+  if (off > 0) {
+    if (exercise.cat === eccentricCatId) return { code: 'jo', label: 'Jo', reason: `${name}: ekscentrik ditën pas ndeshjes, kur muskuli është ende i ngarkuar.` };
+    return { code: 'po', label: 'Po', reason: `${name}: pas ndeshjes, zgjidh dozë sipas minutave të luajtura.` };
+  }
+  const n = -off;
+  if (exercise.cat === eccentricCatId && n < minDays) {
+    return { code: 'jo', label: 'Jo', reason: `${name}: ekscentrik në MD-${n}, më pak se ${minDays} ditë (72 orë) para ndeshjes.` };
+  }
+  const fit = mdFits(exercise.md || category?.md, n);
+  if (fit === false) return { code: 'kufizuar', label: 'Kufizuar', reason: `${name}: Biblioteka e vendos në "${exercise.md || category?.md}", jo në MD-${n}.` };
+  return { code: 'po', label: 'Po', reason: `${name}: përshtatet me MD-${n}.` };
+}
+
+// ---------- Preseason ----------
+// Weekly sRPE targets from a reference week and the coach's volume curve (% of reference).
+export const weeklyTargets = (refLoad, curve) => curve.map((w) => Math.round((refLoad * w.vol) / 100));
+
+// ---------- Tests ----------
+export function testChange(prev, cur, lowerIsBetter) {
+  if (prev == null || !Number.isFinite(prev) || prev === 0) return null;
+  const pct = ((cur - prev) / Math.abs(prev)) * 100;
+  return { pct: round(pct, 1), better: lowerIsBetter ? pct < 0 : pct > 0 };
+}
+
+// CSV: date,player,test,value (comma or semicolon; header row optional).
+export function parseCSV(text) {
+  const rows = [];
+  for (const line of String(text).split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const sep = line.includes(';') ? ';' : line.includes('\t') ? '\t' : ',';
+    const c = line.split(sep).map((x) => x.trim());
+    if (c.length < 4 || !/^\d{4}-\d{2}-\d{2}$/.test(c[0])) continue;
+    const v = parseFloat(c[3].replace(',', '.'));
+    if (Number.isFinite(v)) rows.push({ date: c[0], player: c[1], test: c[2], value: v });
+  }
+  return rows;
+}

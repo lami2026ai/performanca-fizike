@@ -23,18 +23,18 @@ export const DEFAULT_CATEGORIES = [
 ].map((name, i) => ({ id: 'c' + (i + 1), name, stimulus: '', md: '', recovery: '' }));
 
 export const MENU = [
-  { id: 'microcycle', name: 'Mikrocikli dhe Session Builder', icon: 'calendar', ready: false },
+  { id: 'microcycle', name: 'Mikrocikli dhe Session Builder', icon: 'calendar', ready: true },
   { id: 'load',       name: 'Load Monitor',                   icon: 'pulse',    ready: true },
   { id: 'library',    name: 'Biblioteka',                     icon: 'book',     ready: true },
   { id: 'ssg',        name: 'SSG dhe Përmasat',               icon: 'pitch',    ready: true },
-  { id: 'sequence',   name: 'Rregullat e Sekuencimit',        icon: 'arrows',   ready: false },
-  { id: 'warmup',     name: 'Ngrohja',                        icon: 'flame',    ready: false },
+  { id: 'sequence',   name: 'Rregullat e Sekuencimit',        icon: 'arrows',   ready: true },
+  { id: 'warmup',     name: 'Ngrohja',                        icon: 'flame',    ready: true },
   { id: 'prevention', name: 'Prevention',                     icon: 'shield',   ready: true },
-  { id: 'strength',   name: 'Forcë / Fuqi',                   icon: 'weight',   ready: false },
-  { id: 'speed',      name: 'Shpejtësi / Kondicion',          icon: 'bolt',     ready: false },
-  { id: 'preseason',  name: 'Faza Përgatitore',               icon: 'flag',     ready: false },
-  { id: 'tests',      name: 'Teste, GPS, VALD',               icon: 'gauge',    ready: false },
-  { id: 'rtp',        name: 'Return-to-Play',                 icon: 'return',   ready: false },
+  { id: 'strength',   name: 'Forcë / Fuqi',                   icon: 'weight',   ready: true },
+  { id: 'speed',      name: 'Shpejtësi / Kondicion',          icon: 'bolt',     ready: true },
+  { id: 'preseason',  name: 'Faza Përgatitore',               icon: 'flag',     ready: true },
+  { id: 'tests',      name: 'Teste, GPS, VALD',               icon: 'gauge',    ready: true },
+  { id: 'rtp',        name: 'Return-to-Play',                 icon: 'return',   ready: true },
 ];
 
 export const PLANNED = {

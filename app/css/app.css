@@ -80,6 +80,19 @@ details.explain summary{cursor:pointer;font:700 20px "Barlow Condensed",sans-ser
 dialog{border:0;border-radius:16px;padding:0;width:min(560px,94vw);max-height:90vh;background:var(--bg);color:var(--ink)}
 dialog::backdrop{background:rgb(0 0 0/.45)}
 dialog form{padding:18px;display:flex;flex-direction:column;gap:10px}
+.tag{font:500 12px Barlow,sans-serif;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:0 6px;vertical-align:middle}
+button.btn.sm{min-height:36px;padding:0 10px;font-size:14px}
+tr.sel{background:var(--soft)}tr.sel td:first-child{box-shadow:inset 4px 0 var(--accent)}
+.okc{color:var(--po)}
+.item{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line)}
+input.cell{width:4.5em;min-height:36px;padding:4px 6px;text-align:right}
+.curve{display:flex;gap:6px;align-items:flex-end;height:120px;margin:14px 0 4px}
+.curve div{flex:1;display:flex;gap:2px;align-items:flex-end;height:100%;position:relative;padding-bottom:18px}
+.curve i{flex:1;border-radius:4px 4px 0 0}.curve .vol{background:var(--pitch)}.curve .int{background:light-dark(#9cc9b2,#3d7a5a)}
+.curve span{position:absolute;bottom:0;left:0;right:0;text-align:center;font-size:13px;color:var(--muted)}
+table.matrix{font-size:13px;width:auto}table.matrix th{white-space:nowrap;cursor:pointer;font-size:12px}
+td.mc{width:30px;height:30px;text-align:center;cursor:pointer;border:1px solid var(--line);font-weight:600;padding:0}
+td.mc.po{background:var(--po-bg);color:var(--po)}td.mc.kufizuar{background:var(--kuf-bg);color:var(--kuf)}td.mc.jo{background:var(--jo-bg);color:var(--jo)}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:9}
 
 @media(max-width:600px){table{font-size:13px}th,td{padding:6px 5px}

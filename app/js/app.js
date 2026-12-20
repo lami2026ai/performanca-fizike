@@ -1,6 +1,7 @@
 import * as L from './logic.js';
 import { MENU, PLANNED } from './defaults.js';
 import * as S from './store.js';
+import { PAGES, PRESEASON } from './content.js';
 
 let state = S.load();
 const $ = (s, r = document) => r.querySelector(s);
@@ -53,7 +54,28 @@ function confirmBox(text, yes, onYes) {
 // ---------- Status for the home list ----------
 function done(id) {
   if (id === 'load') return state.loads.some((e) => e.date === today());
+  if (id === 'microcycle') return !!state.week.days[today()]?.done;
+  if (id === 'tests') { const mon = addDays(today(), -((new Date().getDay() + 6) % 7)); return state.tests.some((t) => t.date >= mon); }
   return false;
+}
+
+// Local-date helpers (never toISOString for "today").
+function addDays(iso, n) {
+  const [y, m, d] = iso.split('-').map(Number); const x = new Date(y, m - 1, d + n);
+  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+}
+const WD = ['E diel', 'E hënë', 'E martë', 'E mërkurë', 'E enjte', 'E premte', 'E shtunë'];
+const MO = ['jan', 'shk', 'mar', 'pri', 'maj', 'qer', 'kor', 'gus', 'sht', 'tet', 'nën', 'dhj'];
+const dayName = (iso) => { const [y, m, d] = iso.split('-').map(Number); const x = new Date(y, m - 1, d); return `${WD[x.getDay()]} ${d} ${MO[m - 1]}`; };
+
+// Generic reference page: table on top, explanations below.
+function pageHTML(p) {
+  const cell = (c) => { const m = /^(po|kuf|jo):(.*)$/.exec(c); return m ? `<span class="v ${m[1] === 'kuf' ? 'kufizuar' : m[1]}">${esc(m[2])}</span>` : esc(c); };
+  return `${p.intro ? `<p>${esc(p.intro)}</p>` : ''}
+    ${p.cols ? `<div class="scroll"><table class="stack"><thead><tr>${p.cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>
+    ${p.rows.map((r) => `<tr>${r.map((c, i) => `<td>${i ? cell(c) : `<b>${esc(c)}</b>`}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : ''}
+    ${p.sections.map((s) => `<h2>${esc(s.h)}</h2>${s.p.map((x) => `<p>${x}</p>`).join('')}`).join('')}
+    <p class="small muted"><span class="tag">draft</span> ${esc(p.src)}. Dozimet janë pikënisje, jo recetë.</p>`;
 }
 
 // ---------- Views ----------
@@ -125,7 +147,8 @@ const VIEWS = {
     <div class="grid"><label>Kërko<input id="libQ" type="search" value="${esc(state.ui?.libQ || '')}" placeholder="Emri ose çfarë ngarkon"></label></div>
     <div class="chips"><button data-cat="" aria-pressed="${!cat}">Të gjitha (${state.exercises.length})</button>${state.categories.map((c) => `<button data-cat="${esc(c.id)}" aria-pressed="${cat === c.id}">${esc(c.name)} (${state.exercises.filter((e) => e.cat === c.id).length})</button>`).join('')}</div>
     <div class="row"><button class="btn" id="exAdd">Shto ushtrim</button></div>
-    ${list.length ? list.map((e) => `<details class="ex"><summary><span>${esc(e.name)}</span><span class="muted small">${esc(catName(e.cat))}${e.md ? ' · ' + esc(e.md) : ''}</span></summary>
+    ${state.exercises.some((e) => e.draft) ? `<p class="notice">${state.exercises.filter((e) => e.draft).length} ushtrime janë <b>draft</b> të shkruar nga Claude: kontrolloji. Kur ruan një ushtrim, shenja "draft" hiqet.</p>` : ''}
+    ${list.length ? list.map((e) => `<details class="ex"><summary><span>${esc(e.name)}${e.draft ? ' <span class="tag">draft</span>' : ''}</span><span class="muted small">${esc(catName(e.cat))}${e.md ? ' · ' + esc(e.md) : ''}</span></summary>
       <dl>${F.filter(([k]) => e[k]).map(([k, t]) => `<dt>${t}</dt><dd>${esc(e[k])}</dd>`).join('')}</dl>
       <div class="row"><button class="btn ghost" data-edit="${esc(e.id)}">Ndrysho</button><button class="btn danger" data-del="${esc(e.id)}">Fshi</button></div></details>`).join('')
       : `<p class="muted">${state.exercises.length ? 'Asnjë ushtrim nuk përputhet me kërkimin.' : 'Biblioteka është bosh. Shto ushtrimin e parë; kartela ka zbatimin, çfarë ngarkon, kujdesin, ditën në javë (MD) dhe rikuperimin.'}</p>`}
@@ -197,7 +220,7 @@ const VIEWS = {
       <p>Ekscentriku i plotë lë dëmtim mikroskopik dhe dhimbje muskulore që zgjat 48–72 orë. Prandaj bëhet vetëm ≥72 orë para ndeshjes (MD-${m} ose më herët). Nga MD-${m - 1} punohet vetëm izometrik, koncentrik i lehtë dhe aktivizim, që këmbët të jenë të freskëta në ndeshje.</p>
       <p>Dozimet janë pikënisje, jo recetë. Dhimbja e fortë kërkon stafin mjekësor; aplikacioni nuk jep diagnozë.</p>
     </details>
-    <p class="notice">Biomekanika e ijes dhe seancat sipas lodhjes shtohen kur të kemi përmbajtjen tënde.</p>`;
+    ${pageHTML(PAGES.preventionMore)}`;
   },
 
   // ----- Settings -----
@@ -219,6 +242,164 @@ const VIEWS = {
     <p class="small muted">Versioni 0.1 · ${state.exercises.length} ushtrime · ${state.ssg.length} SSG · ${state.players.length} lojtarë · ${state.loads.length} regjistrime</p>`;
   },
 };
+
+const VERD = { po: 'Po', kufizuar: 'Kufizuar', jo: 'Jo' };
+const vb = (code) => `<span class="v ${code}">${VERD[code]}</span>`;
+const isHeavyCat = (id) => ['c1', 'c2', 'c5', 'c8', 'c9'].includes(id);
+
+Object.assign(VIEWS, {
+  warmup: () => pageHTML(PAGES.warmup),
+  strength: () => pageHTML(PAGES.strength),
+  speed: () => pageHTML(PAGES.speed),
+  rtp: () => `<p class="notice">Çdo vendim kthimi merret nga stafi mjekësor. Aplikacioni nuk zëvendëson diagnozën.</p>${pageHTML(PAGES.rtp)}`,
+
+  // ----- Microcycle + Session Builder -----
+  microcycle() {
+    const w = state.week, m = w.matchDate, minD = state.config.eccentric.minDays;
+    if (!m) return `<div class="card"><label>Data e ndeshjes së radhës<input id="mMatch" type="date"></label></div>
+      <p class="muted">Vendos datën e ndeshjes dhe aplikacioni ndërton javën MD-6 deri MD+1.</p>`;
+    const offs = [-6, -5, -4, -3, -2, -1, 0, 1];
+    const sel = state.ui?.mDay && offs.includes(L.mdOffset(state.ui.mDay, m)) ? state.ui.mDay : (offs.map((o) => addDays(m, o)).find((d) => d >= today()) || addDays(m, -4));
+    const catOf = (e) => state.categories.find((c) => c.id === e.cat);
+    const checks = (date) => {
+      const off = L.mdOffset(date, m), items = (w.days[date]?.items || []).map((it) => state.exercises.find((e) => e.id === it.ex)).filter(Boolean);
+      const r = items.map((e) => L.placeCheck(e, catOf(e), off, minD, 'c5'));
+      // Day after a heavy stimulus: warn on SSG/COD-heavy work (SSG index rule).
+      const prev = (w.days[addDays(date, -1)]?.items || []).map((it) => state.exercises.find((e) => e.id === it.ex)).filter(Boolean);
+      if (prev.some((e) => isHeavyCat(e.cat)) && items.some((e) => e.cat === 'c10' || /ssg/i.test(e.name))) {
+        r.push({ code: 'kufizuar', label: 'Kufizuar', reason: 'Dje pati stimul të rëndë: SSG/COD sot vetëm me indeks të ulët ose gjysmën e vëllimit.' });
+      }
+      return { items, r, w: items.length ? L.worst(r) : null };
+    };
+    const rows = offs.map((o) => {
+      const d = addDays(m, o), c = checks(d), day = w.days[d];
+      return `<tr class="click${d === sel ? ' sel' : ''}" data-day="${d}"><td><b>${L.mdLabel(o)}</b></td><td>${esc(dayName(d))}</td>
+        <td>${c.items.length ? `${c.items.length} ushtrime${day?.minutes ? ` · ${day.minutes} min` : ''}` : '<span class="muted">—</span>'}</td>
+        <td>${c.w ? vb(c.w.code) : ''}</td><td>${day?.done ? icon('check', 'okc') : ''}</td></tr>`;
+    }).join('');
+    const off = L.mdOffset(sel, m), day = w.days[sel] || { items: [] }, c = checks(sel);
+    const cat = state.ui?.mCat || state.categories[0]?.id;
+    const opts = state.exercises.filter((e) => e.cat === cat).map((e) => {
+      const r = L.placeCheck(e, catOf(e), off, minD, 'c5');
+      return `<option value="${esc(e.id)}">${r.code === 'po' ? '✓ ' : r.code === 'jo' ? '✗ ' : '~ '}${esc(e.name)}</option>`;
+    }).join('');
+    return `
+    <div class="row"><label style="flex:1">Data e ndeshjes<input id="mMatch" type="date" value="${m}"></label></div>
+    <div class="scroll"><table><thead><tr><th>Dita</th><th>Data</th><th>Seanca</th><th>Kontrolli</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+    <h2>${L.mdLabel(off)} · ${esc(dayName(sel))}</h2>
+    <div class="card">
+      ${c.items.length ? c.items.map((e, i) => `<div class="item"><div><b>${esc(e.name)}</b> ${vb(c.r[i].code)}<br><span class="small muted">${esc(c.r[i].reason)}</span></div><button class="btn ghost sm" data-rm="${i}" aria-label="Hiq">×</button></div>`).join('')
+        : '<p class="muted">Seanca është bosh. Shto ushtrime nga Biblioteka.</p>'}
+      ${c.r.length > c.items.length ? `<div class="result kufizuar"><p>${esc(c.r[c.r.length - 1].reason)}</p></div>` : ''}
+      <div class="grid" style="margin-top:10px">
+        <label>Kategoria<select id="mCat">${state.categories.map((k) => `<option value="${esc(k.id)}" ${k.id === cat ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select></label>
+        <label>Ushtrimi<select id="mEx">${opts || '<option value="">Asnjë ushtrim</option>'}</select></label>
+      </div>
+      <div class="row"><button class="btn ghost" id="mAdd">Shto në seancë</button><span class="small muted">✓ përshtatet · ~ jo dita e sugjeruar · ✗ nuk lejohet</span></div>
+      <div class="grid"><label>RPE e planifikuar / reale<input id="mRpe" type="number" inputmode="decimal" min="0" max="10" step="0.5" value="${day.rpe ?? ''}"></label>
+        <label>Minuta<input id="mMin" type="number" inputmode="numeric" min="0" value="${day.minutes ?? ''}"></label></div>
+      <p class="small muted">${day.rpe && day.minutes ? `sRPE e seancës: ${L.srpe(day.rpe, day.minutes)} për lojtar` : 'sRPE = RPE × minuta'}</p>
+      <div class="row">${day.done ? `<span class="v po">Seanca u krye</span><button class="btn ghost" id="mUndo">Anulo kryerjen</button>` : `<button class="btn" id="mDone">Seanca u krye: regjistro ngarkesën</button>`}</div>
+    </div>
+    <details class="explain"><summary>Si kontrollohet seanca</summary>
+      <p>Çdo ushtrim krahasohet me "vendin në javë" në Bibliotekë (ose të kategorisë së tij). Ekscentriku në më pak se ${minD} ditë para ndeshjes merr <b>Jo</b> (rregulli 72 orë); ushtrimi jashtë ditës së sugjeruar merr <b>Kufizuar</b>.</p>
+      <p>Nëse dje pati stimul të rëndë (forcë maksimale, fuqi, ekscentrik, RSA, shpejtësi), COD dhe SSG sot shënohen <b>Kufizuar</b>; kontrollo indeksin te dritarja SSG.</p>
+      <p>"Seanca u krye" regjistron RPE × minuta për çdo lojtar te Load Monitor. Ndrysho aty RPE-në individuale nëse ndryshon.</p>
+    </details>`;
+  },
+
+  // ----- Preseason -----
+  preseason() {
+    const p = state.preseason, t = L.weeklyTargets(p.refLoad, p.curve);
+    const done = (i) => {
+      if (!p.start || !state.players.length) return null;
+      const a = addDays(p.start, i * 7), b = addDays(p.start, i * 7 + 6);
+      const sum = state.loads.filter((e) => e.date >= a && e.date <= b).reduce((s, e) => s + L.srpe(e.rpe, e.minutes), 0);
+      return Math.round(sum / state.players.length);
+    };
+    const max = Math.max(...p.curve.map((w) => Math.max(w.vol, w.int)), 100);
+    return `
+    <div class="grid"><label>Fillimi i fazës (e hënë e javës 1)<input id="psStart" type="date" value="${p.start}"></label>
+      <label>Java referencë (sRPE/lojtar)<input id="psRef" type="number" inputmode="numeric" value="${p.refLoad}"></label></div>
+    <div class="scroll"><table><thead><tr><th>Java</th><th class="num">Vëllimi %</th><th class="num">Intens. %</th><th class="num">Synimi sRPE</th><th class="num">Realizuar</th></tr></thead><tbody>
+    ${p.curve.map((w, i) => { const r = done(i); return `<tr><td><b>${w.week}</b>${p.start ? `<br><span class="small muted">${esc(dayName(addDays(p.start, i * 7)))}</span>` : ''}</td>
+      <td class="num"><input class="cell" type="number" inputmode="numeric" data-ps="${i}.vol" id="ps-${i}-vol" value="${w.vol}"></td>
+      <td class="num"><input class="cell" type="number" inputmode="numeric" data-ps="${i}.int" id="ps-${i}-int" value="${w.int}"></td>
+      <td class="num">${t[i]}</td><td class="num">${r == null ? '—' : r}</td></tr>`; }).join('')}
+    </tbody></table></div>
+    <div class="curve" aria-label="Kurba vëllim/intensitet">${p.curve.map((w) => `<div><i style="height:${(w.vol / max) * 100}%" class="vol"></i><i style="height:${(w.int / max) * 100}%" class="int"></i><span>J${w.week}</span></div>`).join('')}</div>
+    <p class="small muted">Shtylla e errët: vëllimi · e çelët: intensiteti. "Realizuar" = mesatarja për lojtar nga Load Monitor.</p>
+
+    <h2>Plani 4-javësh</h2>
+    <div class="scroll"><table class="stack"><thead><tr><th>Java</th><th>Fokusi</th><th>Forcë</th><th>Aerobik</th><th>Loja</th></tr></thead><tbody>
+    ${PRESEASON.plan4.map((r) => `<tr>${r.map((c, i) => `<td>${i ? esc(c) : `<b>${esc(c)}</b>`}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+
+    <h2>Teste në fillim dhe në fund</h2>
+    <p>${PRESEASON.tests.map(esc).join(' · ')}</p>
+    <p class="small">Regjistroji te <a href="#tests">Teste, GPS, VALD</a>; ndryshimi fillim-fund llogaritet aty.</p>
+
+    <h2>Logjika vëllim / intensitet</h2>
+    <p>Në javët e para rritet vëllimi me intensitet të moderuar, që indet të përshtaten. Pasi vëllimi arrin kulmin (java 4), ulet gradualisht ndërsa intensiteti rritet drejt kërkesave të ndeshjes. Rritja e ngarkesës nga java në javë mbahet afër ACWR 0.8–1.3.</p>
+    <h2>Forcë dhe aerobik në të njëjtën ditë</h2>
+    <p>Kur të dyja bëhen në një ditë, forca bëhet para kondicionit, ose me ≥6 orë ndarje. Intervalet e gjata vrapimi pas forcës së rëndë ulin cilësinë e forcës; SSG-të aerobike ngarkojnë më pak se vrapimi linear i gjatë.</p>
+    <p class="small muted"><span class="tag">draft</span> Kurba dhe plani janë draft nga Claude; parafrazim i literaturës së periodizimit (p.sh. Bompa, Issurin). Ndryshoji vlerat në tabelë.</p>`;
+  },
+
+  // ----- Sequencing -----
+  sequence() {
+    const q = state.sequence, y = state.ui?.qY ?? 0, t = state.ui?.qT ?? 0, cell = q.matrix[`${y}|${t}`];
+    return `
+    <div class="card"><div class="grid">
+      <label>Dje bëra<select id="qY">${q.types.map((n, i) => `<option value="${i}" ${i == y ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+      <label>Sot dua të bëj<select id="qT">${q.types.map((n, i) => `<option value="${i}" ${i == t ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label></div>
+      ${cell ? `<div class="result ${cell.v}">${vb(cell.v)}<p>${esc(cell.why || 'Pa shpjegim.')}</p></div>` : '<div class="result"><b>Pa rregull ende</b><p>Kjo kombinim nuk është plotësuar në matricë.</p></div>'}
+      <div class="row"><span class="small muted">Vendos:</span>${['po', 'kufizuar', 'jo'].map((v) => `<button class="btn ghost sm" data-setv="${v}">${VERD[v]}</button>`).join('')}${cell ? '<button class="btn ghost sm" data-setv="">Fshi</button>' : ''}</div>
+      <label>Pse (shpjegimi që shfaqet)<textarea id="qWhy">${esc(cell?.why || '')}</textarea></label>
+    </div>
+    <h2>Matrica ${q.types.length}×${q.types.length}</h2>
+    <p class="small muted">Rreshti = dje, kolona = sot. Prek një qelizë për ta hapur.</p>
+    <div class="scroll"><table class="matrix"><thead><tr><th></th>${q.types.map((_, i) => `<th>${i + 1}</th>`).join('')}</tr></thead><tbody>
+      ${q.types.map((n, i) => `<tr><th data-ren="${i}" title="Riemërto">${i + 1}. ${esc(n)}</th>${q.types.map((_, j) => { const c = q.matrix[`${i}|${j}`]; return `<td class="mc ${c ? c.v : ''}" data-ij="${i}|${j}" title="${esc(n)} → ${esc(q.types[j])}">${c ? VERD[c.v][0] : ''}</td>`; }).join('')}</tr>`).join('')}
+    </tbody></table></div>
+    <p class="notice">Matrica jote 14×14 dhe 9 rregullat ishin në Excel. Tani janë plotësuar vetëm qelizat që dalin nga rregulli i SSG pas stimuli të rëndë; plotëso të tjerat ose m'i dërgo dhe i fus unë.</p>
+    <h2>Rregullat (${q.rules.length})</h2>
+    ${q.rules.length ? `<ol>${q.rules.map((r, i) => `<li><span style="white-space:pre-wrap">${esc(r)}</span> <button class="btn ghost sm" data-rule="${i}">Ndrysho</button></li>`).join('')}</ol>` : '<p class="muted">Ende pa rregulla.</p>'}
+    <div class="row"><button class="btn ghost" id="ruleAdd">Shto rregull</button></div>`;
+  },
+
+  // ----- Tests / GPS / VALD -----
+  tests() {
+    const names = [...new Set([...PRESEASON.tests, ...state.tests.map((x) => x.test)])];
+    const pn = (id) => state.players.find((p) => p.id === id)?.name || '?';
+    const latest = {};
+    [...state.tests].sort((a, b) => a.date.localeCompare(b.date)).forEach((x) => { const k = x.player + '|' + x.test; latest[k] = { prev: latest[k]?.cur, cur: x }; });
+    const rows = Object.values(latest).sort((a, b) => pn(a.cur.player).localeCompare(pn(b.cur.player)) || a.cur.test.localeCompare(b.cur.test)).map(({ prev, cur }) => {
+      const ch = L.testChange(prev?.value, cur.value, /\(s\)/.test(cur.test));
+      return `<tr><td><b>${esc(pn(cur.player))}</b></td><td>${esc(cur.test)}</td><td class="num">${cur.value}</td><td>${esc(cur.date)}</td>
+        <td class="num">${ch ? `${ch.pct > 0 ? '+' : ''}${ch.pct}% ${ch.better ? '▲' : '▼'}` : '—'}</td></tr>`;
+    }).join('');
+    return `
+    ${rows ? `<div class="scroll"><table><thead><tr><th>Lojtari</th><th>Testi</th><th class="num">Vlera</th><th>Data</th><th class="num">Ndryshimi</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="small muted">▲ përmirësim, ▼ rënie kundrejt matjes së mëparshme. Për testet me (s) më pak është më mirë.</p>` : '<p class="muted">Ende pa rezultate.</p>'}
+    <h2>Regjistro rezultat</h2>
+    ${state.players.length ? `<form id="tForm" class="card"><div class="grid">
+      <label>Data<input id="tDate" name="date" type="date" value="${today()}" required></label>
+      <label>Lojtari<select id="tPlayer" name="player">${state.players.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select></label>
+      <label>Testi<input id="tTest" name="test" list="tList" required placeholder="CMJ (cm)"></label>
+      <label>Vlera<input id="tVal" name="value" type="number" inputmode="decimal" step="any" required></label></div>
+      <datalist id="tList">${names.map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
+      <div class="row"><button class="btn">Ruaj</button></div></form>` : '<p class="notice">Shto lojtarët te Load Monitor fillimisht.</p>'}
+    <h2>Import nga GPS / VALD (CSV)</h2>
+    <p class="small">Ngjit rreshta në formatin <code>data,lojtari,testi,vlera</code>, p.sh. <code>2026-12-20,Lojtar A,GPS distanca (m),9850</code>. Emri i lojtarit duhet të jetë si te Load Monitor.</p>
+    <textarea id="tCsv" placeholder="2026-12-20;Lojtar A;Nordic VALD (N);412"></textarea>
+    <div class="row"><button class="btn ghost" id="tImport">Importo</button></div>
+    ${state.tests.length ? `<h3>Regjistrimet e fundit</h3><div class="scroll"><table><tbody>${[...state.tests].slice(-10).reverse().map((x) => `<tr><td>${esc(x.date)}</td><td>${esc(pn(x.player))}</td><td>${esc(x.test)}</td><td class="num">${x.value}</td><td><button class="btn ghost sm" data-tdel="${esc(x.id)}" aria-label="Fshi">×</button></td></tr>`).join('')}</tbody></table></div>` : ''}
+    <details class="explain"><summary>GPS dhe VALD</summary>
+      <p>Eksportet e GPS-it (distanca totale, HSR, sprinte, shpejtësia maksimale) dhe të VALD-it (ForceDecks, NordBord, ForceFrame) kanë kolona të ndryshme sipas markës. Kthe kolonat që të duhen në formatin e mësipërm, një metrikë për rresht.</p>
+      <p>Kur të më dërgosh një skedar shembull nga pajisjet e tua, e lidh importin drejtpërdrejt me formatin e tyre.</p>
+    </details>`;
+  },
+});
 
 function planned(id) {
   return `<p class="notice">Kjo dritare është në plan.</p><p>${esc(PLANNED[id] || '')}</p>`;
@@ -381,7 +562,78 @@ function bindSettings() {
   });
 }
 
-const BIND = { ssg: bindSSG, library: bindLibrary, load: bindLoad, prevention: bindPrevention, settings: bindSettings };
+function bindMicro() {
+  const w = state.week;
+  $('#mMatch').onchange = (e) => { w.matchDate = e.target.value; state.ui = { ...state.ui, mDay: '' }; persist(); render(); };
+  if (!w.matchDate) return;
+  const sel = view.querySelector('tr.sel')?.dataset.day;
+  const dayObj = () => (w.days[sel] ||= { items: [] });
+  view.querySelectorAll('tr[data-day]').forEach((tr) => tr.onclick = () => { state.ui = { ...state.ui, mDay: tr.dataset.day }; render(); });
+  $('#mCat').onchange = (e) => { state.ui = { ...state.ui, mCat: e.target.value, mDay: sel }; render(); };
+  $('#mAdd').onclick = () => { const id = $('#mEx').value; if (!id) return; dayObj().items.push({ ex: id }); state.ui = { ...state.ui, mDay: sel }; persist(); render(); };
+  view.querySelectorAll('[data-rm]').forEach((b) => b.onclick = () => { dayObj().items.splice(Number(b.dataset.rm), 1); state.ui = { ...state.ui, mDay: sel }; persist(); render(); });
+  const num2 = (id, k) => { $(id).onchange = (e) => { dayObj()[k] = e.target.value === '' ? undefined : num(e.target.value); state.ui = { ...state.ui, mDay: sel }; persist(); render(); }; };
+  num2('#mRpe', 'rpe'); num2('#mMin', 'minutes');
+  $('#mDone')?.addEventListener('click', () => {
+    const d = dayObj();
+    if (!(d.rpe > 0 && d.minutes > 0)) { toast('Vendos RPE dhe minutat.'); return; }
+    if (!state.players.length) { toast('Shto lojtarët te Load Monitor.'); return; }
+    const ts = new Date().toISOString();
+    state.players.forEach((p) => state.loads.push({ id: S.uid() + p.id, player: p.id, date: sel, rpe: d.rpe, minutes: d.minutes, ts, session: sel }));
+    d.done = true; state.ui = { ...state.ui, mDay: sel }; persist(); toast(`Ngarkesa u regjistrua për ${state.players.length} lojtarë.`); render();
+  });
+  $('#mUndo')?.addEventListener('click', () => confirmBox('Të anuloj kryerjen dhe të heq ngarkesat e kësaj seance?', 'Anulo kryerjen', () => {
+    state.loads = state.loads.filter((x) => x.session !== sel); dayObj().done = false; state.ui = { ...state.ui, mDay: sel }; persist(); render();
+  }));
+}
+
+function bindPreseason() {
+  const p = state.preseason;
+  $('#psStart').onchange = (e) => { p.start = e.target.value; persist(); render(); };
+  $('#psRef').onchange = (e) => { p.refLoad = num(e.target.value, p.refLoad); persist(); render(); };
+  view.querySelectorAll('[data-ps]').forEach((i) => i.onchange = () => { const [w, k] = i.dataset.ps.split('.'); p.curve[w][k] = num(i.value, p.curve[w][k]); persist(); render(); });
+}
+
+function bindSequence() {
+  const q = state.sequence;
+  const pick = () => { state.ui = { ...state.ui, qY: Number($('#qY').value), qT: Number($('#qT').value) }; render(); };
+  $('#qY').onchange = pick; $('#qT').onchange = pick;
+  view.querySelectorAll('[data-setv]').forEach((b) => b.onclick = () => {
+    const k = `${$('#qY').value}|${$('#qT').value}`;
+    if (!b.dataset.setv) delete q.matrix[k]; else q.matrix[k] = { v: b.dataset.setv, why: $('#qWhy').value.trim() };
+    persist(); render();
+  });
+  $('#qWhy').onchange = () => { const k = `${$('#qY').value}|${$('#qT').value}`; if (q.matrix[k]) { q.matrix[k].why = $('#qWhy').value.trim(); persist(); } };
+  view.querySelectorAll('[data-ij]').forEach((td) => td.onclick = () => { const [i, j] = td.dataset.ij.split('|').map(Number); state.ui = { ...state.ui, qY: i, qT: j }; render(); scrollTo(0, 0); });
+  view.querySelectorAll('[data-ren]').forEach((th) => th.onclick = () => {
+    const i = Number(th.dataset.ren);
+    openDialog(`<h3>Riemërto llojin ${i + 1}</h3><label>Emri<input name="n" value="${esc(q.types[i])}" required></label><div class="row"><button class="btn" value="ok">Ruaj</button><button class="btn ghost" value="cancel" formnovalidate>Anulo</button></div>`,
+      (fd) => { q.types[i] = fd.get('n').trim(); persist(); render(); });
+  });
+  const editRule = (i) => openDialog(`<h3>${i == null ? 'Rregull i ri' : `Rregulli ${i + 1}`}</h3><label>Teksti<textarea name="r" required>${esc(i == null ? '' : q.rules[i])}</textarea></label>
+    <div class="row"><button class="btn" value="ok">Ruaj</button><button class="btn ghost" value="cancel" formnovalidate>Anulo</button>${i == null ? '' : '<button class="btn danger" value="del" formnovalidate>Fshi</button>'}</div>`,
+  (fd, act) => { if (act === 'del') q.rules.splice(i, 1); else if (i == null) q.rules.push(fd.get('r').trim()); else q.rules[i] = fd.get('r').trim(); persist(); render(); });
+  $('#ruleAdd').onclick = () => editRule(null);
+  view.querySelectorAll('[data-rule]').forEach((b) => b.onclick = () => editRule(Number(b.dataset.rule)));
+}
+
+function bindTests() {
+  $('#tForm')?.addEventListener('submit', (e) => {
+    e.preventDefault(); const fd = new FormData(e.target);
+    state.tests.push({ id: S.uid(), date: fd.get('date'), player: fd.get('player'), test: fd.get('test').trim(), value: num(fd.get('value')) });
+    persist(); toast('U ruajt.'); render();
+  });
+  $('#tImport').onclick = () => {
+    const rows = L.parseCSV($('#tCsv').value), byName = Object.fromEntries(state.players.map((p) => [p.name.toLowerCase(), p.id]));
+    let ok = 0, miss = new Set();
+    for (const r of rows) { const id = byName[r.player.toLowerCase()]; if (!id) { miss.add(r.player); continue; } state.tests.push({ id: S.uid() + ok, date: r.date, player: id, test: r.test, value: r.value }); ok++; }
+    persist(); toast(`U importuan ${ok} rreshta${miss.size ? `; lojtarë të panjohur: ${[...miss].join(', ')}` : ''}.`); render();
+  };
+  view.querySelectorAll('[data-tdel]').forEach((b) => b.onclick = () => { state.tests = state.tests.filter((x) => x.id !== b.dataset.tdel); persist(); render(); });
+}
+
+const BIND = { ssg: bindSSG, library: bindLibrary, load: bindLoad, prevention: bindPrevention, settings: bindSettings,
+  microcycle: bindMicro, preseason: bindPreseason, sequence: bindSequence, tests: bindTests };
 
 // ---------- Router ----------
 function render() {

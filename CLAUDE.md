@@ -102,7 +102,8 @@ Shënim: `Indeksi = %COD + %Neuro`; kontrollo në Excel, p.sh. 3v3 Compact jep 5
 - Platforma: web që instalohet në telefon (PWA), punon offline, një përdorues, të dhënat në pajisje (localStorage) me kopje rezervë JSON.
 - Kodi: dosja `app/` (HTML/CSS/JS pa build). Formulat në `app/js/logic.js`, vlerat fillestare në `app/js/defaults.js`, testet në `app/tests.html`.
 - ACWR: mesatare rrëshqitëse, akute 7 ditë / kronike 28 ditë (e ndryshueshme te Cilësimet).
-- Hostimi online: ende pa zgjedhur.
+- Hostimi: GitHub Pages, repo publike `lami2026ai/performanca-fizike`, adresa https://lami2026ai.github.io/performanca-fizike/. Çdo push në `main` publikon dosjen `app/` (workflow `pages.yml`). Offline në telefon u konfirmua nga përdoruesi.
+- Kur ndryshon një skedar të aplikacionit, rrit `CACHE` te `app/sw.js` dhe shtoje skedarin e ri te `SHELL`.
 
 ## 10. Historiku i bisedave
 

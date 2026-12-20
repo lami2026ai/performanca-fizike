@@ -50,6 +50,28 @@ t('MD-4 i freskët = Po', L.eccentricCheck(4, 'fresh', C.eccentric.minDays).code
 t('MD-3 i freskët = Kufizuar', L.eccentricCheck(3, 'fresh', C.eccentric.minDays).code, 'kufizuar');
 t('MD-5 i ngarkuar = Kufizuar', L.eccentricCheck(5, 'loaded', C.eccentric.minDays).code, 'kufizuar');
 t('Dhimbje = Jo', L.eccentricCheck(6, 'pain', C.eccentric.minDays).code, 'jo');
+// microcycle
+t('MD label', [L.mdLabel(-4), L.mdLabel(0), L.mdLabel(1)], ['MD-4', 'MD', 'MD+1']);
+t('Offset MD-3', L.mdOffset('2026-12-24', '2026-12-27'), -3);
+t('mdFits "MD-4 / MD-3" në 3', L.mdFits('MD-4 / MD-3', 3), true);
+t('mdFits "MD-4 / MD-3" në 2', L.mdFits('MD-4 / MD-3', 2), false);
+t('mdFits "Deri MD-1" në 1', L.mdFits('Deri MD-1', 1), true);
+t('mdFits "Vetëm MD-4 ose më herët" në 5', L.mdFits('Vetëm MD-4 ose më herët (≥72 orë)', 5), true);
+t('mdFits "Çdo ditë"', L.mdFits('Çdo ditë', 1), true);
+t('mdFits bosh = null', L.mdFits('', 2), null);
+const nordic = { name: 'Nordic', cat: 'c5', md: 'MD-4 ose më herët' };
+t('Nordic MD-3 = Jo', L.placeCheck(nordic, null, -3, 4, 'c5').code, 'jo');
+t('Nordic MD-4 = Po', L.placeCheck(nordic, null, -4, 4, 'c5').code, 'po');
+t('Nordic MD+1 = Jo', L.placeCheck(nordic, null, 1, 4, 'c5').code, 'jo');
+t('Akselerim MD-2 në MD-4 = Kufizuar', L.placeCheck({ name: 'Aks', cat: 'c9', md: 'MD-2' }, null, -4, 4, 'c5').code, 'kufizuar');
+t('Dita e ndeshjes = Kufizuar', L.placeCheck({ name: 'X', cat: 'c11', md: 'Çdo ditë' }, null, 0, 4, 'c5').code, 'kufizuar');
+t('Më e keqja nga lista', L.worst([{ code: 'po' }, { code: 'jo' }, { code: 'kufizuar' }]).code, 'jo');
+// preseason / tests
+t('Synimet javore', L.weeklyTargets(2500, [{ vol: 60 }, { vol: 100 }]), [1500, 2500]);
+t('Ndryshimi CMJ +10%', L.testChange(40, 44, false), { pct: 10, better: true });
+t('Sprint më i shpejtë = përmirësim', L.testChange(1.8, 1.75, true).better, true);
+t('CSV me presje', L.parseCSV('data,lojtari,testi,vlera\n2026-12-20,Lojtar A,CMJ (cm),41.5'), [{ date: '2026-12-20', player: 'Lojtar A', test: 'CMJ (cm)', value: 41.5 }]);
+t('CSV me pikëpresje dhe presje dhjetore', L.parseCSV('2026-12-20;Lojtar B;Sprint 10 m (s);1,82')[0].value, 1.82);
 document.getElementById('sum').textContent = `${pass} kaluan, ${fail} dështuan`;
 document.title = `Teste: ${pass}/${pass + fail}`;
 </script></body></html>
