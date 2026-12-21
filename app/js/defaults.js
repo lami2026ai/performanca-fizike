@@ -1,26 +1,12 @@
 // Starting data. Everything here is editable in the app (Cilësimet / each window);
-// these are the coach's practical estimates from CLAUDE.md, not measurements.
+// these are the coach's practical estimates (CLAUDE.md and the coach's SSG document), not measurements.
 
 export const DEFAULT_CONFIG = {
-  ssg: { no: 80, limited: 50, ratioMin: 1.3, ratioMax: 1.5 },
+  ssg: { no: 80, limited: 50, ratioMin: 1.3, ratioMax: 1.5, maxSmall: 200 },
   distance: { accelMax: 25, maxSpeedFrom: 30 },
   acwr: { low: 0.8, safe: 1.3, caution: 1.5, acuteDays: 7, chronicDays: 28 },
   eccentric: { minDays: 4 },
 };
-
-// Only the four variants given in CLAUDE.md. The other 29 from Excel v4 are added in the app.
-export const DEFAULT_SSG = [
-  { id: 's1', format: '3v3', variant: 'Compact',  players: 6,  neutrals: 0, length: 16, width: 13, aer: 9,  neuro: 42, cod: 52, rsa: 40, speed: 8 },
-  { id: 's2', format: '3v3', variant: 'Standard', players: 6,  neutrals: 0, length: 20, width: 18, aer: 22, neuro: 35, cod: 45, rsa: 55, speed: 15 },
-  { id: 's3', format: '4v4', variant: 'Standard', players: 8,  neutrals: 0, length: 30, width: 25, aer: 38, neuro: 25, cod: 35, rsa: 50, speed: 25 },
-  { id: 's4', format: '5v5', variant: 'Standard', players: 10, neutrals: 0, length: 35, width: 30, aer: 55, neuro: 18, cod: 27, rsa: 40, speed: 35 },
-];
-
-// Category names only: stimulus, MD day and recovery are left for the coach to fill in.
-export const DEFAULT_CATEGORIES = [
-  'Forcë maksimale', 'Fuqi eksplozive', 'Forcë funksionale', 'Forcë-rezistencë', 'Ekscentrik',
-  'Izometrik', 'Aerobik', 'RSA', 'Shpejtësi / Akselerim', 'COD', 'Mobilitet / Aktivizim',
-].map((name, i) => ({ id: 'c' + (i + 1), name, stimulus: '', md: '', recovery: '' }));
 
 export const MENU = [
   { id: 'microcycle', name: 'Mikrocikli dhe Session Builder', icon: 'calendar', ready: true },

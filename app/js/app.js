@@ -2,6 +2,7 @@ import * as L from './logic.js';
 import { MENU, PLANNED } from './defaults.js';
 import * as S from './store.js';
 import { PAGES, PRESEASON } from './content.js';
+import { DOCS, MANUAL, PLAN4, SSG_OVER } from './coach-data.js';
 
 let state = S.load();
 const $ = (s, r = document) => r.querySelector(s);
@@ -78,6 +79,28 @@ function pageHTML(p) {
     <p class="small muted"><span class="tag">draft</span> ${esc(p.src)}. Dozimet janë pikënisje, jo recetë.</p>`;
 }
 
+// The coach's own documents (coach-data.js): headings, paragraphs and tables in reading order.
+function docHTML(blocks) {
+  const tbl = (t) => `<div class="scroll"><table class="stack"><thead><tr>${t[0].map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>
+    ${t.slice(1).map((r) => `<tr>${r.map((c, i) => `<td>${i ? esc(c) : `<b>${esc(c)}</b>`}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  return blocks.map((b) => (b.h ? `<h3>${esc(b.h)}</h3>` : b.p ? `<p>${esc(b.p)}</p>` : tbl(b.t))).join('');
+}
+const docBox = (title, blocks, src) => `<details class="explain"><summary>${esc(title)}</summary>${docHTML(blocks)}<p class="small muted">Burimi: ${esc(src)}.</p></details>`;
+const MAN_SRC = 'Manuali i Përgatitjes Atletike në Futboll (dokumenti yt)';
+const manual = (...ns) => ns.map((n) => MANUAL.find((c) => c.n === n)).filter(Boolean)
+  .map((c) => docBox(`Manuali, kap. ${c.n}: ${c.title}`, c.blocks, MAN_SRC)).join('');
+// Claude's draft text, shown only as a filler below the coach's material.
+const draftBox = (p, title = 'Plotësim nga Claude (draft)') => `<details class="explain"><summary>${esc(title)}</summary>${pageHTML(p)}</details>`;
+// Labels for stacked tables on narrow screens.
+function labelTables(root) {
+  root.querySelectorAll('table.stack').forEach((t) => {
+    const h = [...t.querySelectorAll('thead th')].map((th) => th.textContent);
+    t.querySelectorAll('tbody tr').forEach((tr) => [...tr.children].forEach((td, i) => { if (h[i] && !td.dataset.l) td.dataset.l = h[i]; }));
+  });
+}
+const seqName = (i) => state.sequence.types[i] ?? '—';
+const MATCH = () => { const i = state.sequence.types.findIndex((t) => /ndeshje/i.test(t)); return i < 0 ? 13 : i; };
+
 // ---------- Views ----------
 const VIEWS = {
   home() {
@@ -99,14 +122,20 @@ const VIEWS = {
       const idx = L.ssgIndex(v.cod, v.neuro), r = L.ssgVerdict(idx, heavy, c);
       return `<tr class="click" data-id="${esc(v.id)}"><td><b>${esc(v.format)}</b> ${esc(v.variant)}${v.neutrals ? ` +${v.neutrals}N` : ''}</td>
       <td>${v.length}x${v.width}m (${m2})</td><td class="num">${v.aer}%</td><td class="num">${v.neuro}%</td><td class="num">${v.cod}%</td>
-      <td class="num">${v.rsa}%</td><td class="num">${v.speed}%</td><td class="num"><b>${idx}</b></td><td>${badge(r)}</td></tr>`;
+      <td class="num">${v.rsa}%</td><td class="num">${v.speed}%</td><td class="num">${v.force ?? '—'}${v.force == null ? '' : '%'}</td><td class="num"><b>${idx}</b></td><td>${badge(r)}</td></tr>`;
     }).join('');
     const notes = state.ssg.filter((v) => v.notes);
     return `
     <label class="check"><input type="checkbox" id="ssgHeavy" ${heavy ? 'checked' : ''}> Pas stimuli të rëndë (ekscentrik, forcë maksimale, speed, RSA)</label>
-    <div class="scroll"><table><thead><tr><th>Format</th><th>Përmasat (m²/lj)</th><th class="num">Aer.</th><th class="num">Neuro</th><th class="num">COD</th><th class="num">RSA</th><th class="num">Speed</th><th class="num">Indeksi</th><th>Verdikti</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="scroll"><table><thead><tr><th>Format</th><th>Përmasat (m²/lj)</th><th class="num">Aer.</th><th class="num">Neuro</th><th class="num">COD</th><th class="num">RSA</th><th class="num">Speed</th><th class="num">Forcë</th><th class="num">Indeksi</th><th>Verdikti</th></tr></thead><tbody>${rows}</tbody></table></div>
     <div class="row"><button class="btn ghost" id="ssgAdd">Shto variant</button><span class="muted small">${state.ssg.length} variante. Prek një rresht për ta ndryshuar.</span></div>
-    ${state.ssg.length < 33 ? `<p class="notice">Excel v4 kishte 33 variante; këtu janë ${state.ssg.length} nga CLAUDE.md. Përqindjet janë vlerësimet e tua: shtoji ose ndryshoji.</p>` : ''}
+    <p class="small muted">Variantet Compact / Standard / Extended dhe përqindjet janë nga dokumenti yt "LSG/MSG/SSG: formatet dhe përmasat" (seksioni 5B). Janë vlerësime praktike: ndryshoji këtu.</p>
+
+    <h2>Formate me epërsi numerike (rondo)</h2>
+    <p class="small muted">Grupi me epërsi dhe grupi që shtyp kanë profil të ndryshëm, ndaj indeksi jepet për secilin rol (Sekuencimi, 10.2).</p>
+    <div class="scroll"><table><thead><tr><th>Format</th><th>Roli</th><th>Përmasat</th><th class="num">COD</th><th class="num">Neuro</th><th class="num">Indeksi</th><th>Verdikti</th></tr></thead><tbody>
+    ${SSG_OVER.map((o) => { const idx = L.ssgIndex(o.cod, o.neuro), r = L.ssgVerdict(idx, heavy, c); return `<tr><td><b>${esc(o.format)}</b></td><td>${esc(o.role)}</td><td>${esc(o.size)}</td><td class="num">${o.cod}%</td><td class="num">${o.neuro}%</td><td class="num"><b>${idx}</b></td><td>${badge(r)}</td></tr>`; }).join('')}
+    </tbody></table></div>
 
     <h2>Llogaritësi</h2>
     <div class="card"><div class="grid">
@@ -128,38 +157,43 @@ const VIEWS = {
     <details class="explain"><summary>Si lexohet tabela</summary>
       <p><b>Format</b>: numri i lojtarëve dhe varianti. Compact është hapësirë më e ngushtë, Standard baza, Extended më e gjerë.</p>
       <p><b>Përmasat</b>: gjatësi × gjerësi; në kllapa m² për çdo lojtar, të gjithë lojtarët bashkë me neutralët. Sa më shumë m² për lojtar, aq më aerobike loja.</p>
-      <p><b>Përqindjet</b>: sa pjesë e stimulit është aerobik, neuromuskular (shpërthime), COD (ndryshim drejtimi), RSA dhe speed. Janë vlerësime të pavarura, nuk mblidhen në 100%.</p>
+      <p><b>Përqindjet</b>: sa pjesë e stimulit është aerobik, neuromuskular (shpërthime), COD (ndryshim drejtimi), RSA, speed dhe forcë (kontakt, mbrojtje topi, frenime). Janë vlerësime të pavarura, nuk mblidhen në 100%.</p>
       <p><b>Indeksi</b> = %COD + %Neuro: sa rëndë ngarkohen këmbët me frenime dhe shpërthime.</p>
       <p><b>Verdikti</b> vlen vetëm pas stimuli të rëndë: ≥${c.no} Jo, ${c.limited}–${c.no - 1} Kufizuar (gjysma e vëllimit), nën ${c.limited} Po. Pragjet ndryshohen te Cilësimet.</p>
     </details>
     <details class="explain"><summary>Shpjegime sipas formatit</summary>
       ${notes.length ? notes.map((v) => `<h3>${esc(v.format)} ${esc(v.variant)}</h3><p style="white-space:pre-wrap">${esc(v.notes)}</p>`).join('') : '<p class="muted">Ende pa shënime. Hap një variant dhe shkruaj çfarë punon, çfarë rrit, çfarë rrezikon dhe kur bëhet në javë.</p>'}
-    </details>`;
+    </details>
+    ${docBox('Dokumenti yt: formatet, përmasat dhe formulat', DOCS.ssg, 'L_M_SSG_Formatet_dhe_Permasat (dokumenti yt)')}`;
   },
 
   // ----- Library -----
   library() {
     const q = (state.ui?.libQ || '').toLowerCase(), cat = state.ui?.libCat || '';
     const catName = (id) => state.categories.find((c) => c.id === id)?.name || '—';
-    const list = state.exercises.filter((e) => (!cat || e.cat === cat) && (!q || (e.name + ' ' + e.load + ' ' + e.how).toLowerCase().includes(q)));
-    const F = [['how', 'Zbatimi'], ['load', 'Çfarë ngarkon'], ['care', 'Kujdes'], ['md', 'Vendi në javë'], ['rec', 'Rikuperimi'], ['src', 'Burimi']];
+    const list = state.exercises.filter((e) => (!cat || e.cat === cat) && (!q || [e.name, e.notes, e.format, e.load, e.how].join(' ').toLowerCase().includes(q)));
+    const cOf = (e) => state.categories.find((c) => c.id === e.cat);
     return `
     <div class="grid"><label>Kërko<input id="libQ" type="search" value="${esc(state.ui?.libQ || '')}" placeholder="Emri ose çfarë ngarkon"></label></div>
     <div class="chips"><button data-cat="" aria-pressed="${!cat}">Të gjitha (${state.exercises.length})</button>${state.categories.map((c) => `<button data-cat="${esc(c.id)}" aria-pressed="${cat === c.id}">${esc(c.name)} (${state.exercises.filter((e) => e.cat === c.id).length})</button>`).join('')}</div>
     <div class="row"><button class="btn" id="exAdd">Shto ushtrim</button></div>
-    ${state.exercises.some((e) => e.draft) ? `<p class="notice">${state.exercises.filter((e) => e.draft).length} ushtrime janë <b>draft</b> të shkruar nga Claude: kontrolloji. Kur ruan një ushtrim, shenja "draft" hiqet.</p>` : ''}
-    ${list.length ? list.map((e) => `<details class="ex"><summary><span>${esc(e.name)}${e.draft ? ' <span class="tag">draft</span>' : ''}</span><span class="muted small">${esc(catName(e.cat))}${e.md ? ' · ' + esc(e.md) : ''}</span></summary>
-      <dl>${F.filter(([k]) => e[k]).map(([k, t]) => `<dt>${t}</dt><dd>${esc(e[k])}</dd>`).join('')}</dl>
-      <div class="row"><button class="btn ghost" data-edit="${esc(e.id)}">Ndrysho</button><button class="btn danger" data-del="${esc(e.id)}">Fshi</button></div></details>`).join('')
+    ${state.exercises.some((e) => e.draft) ? `<p class="small muted">Baza janë ushtrimet e Bibliotekës tënde. ${state.exercises.filter((e) => e.draft).length} të shënuara <span class="tag">draft</span> i shtoi Claude vetëm aty ku dokumenti nuk kishte asgjë të ngjashme (izometrik, ekscentrik, mobilitet). Kur ruan një ushtrim, shenja "draft" hiqet.</p>` : ''}
+    ${list.length ? list.map((e) => { const k = cOf(e), sq = e.seq ?? k?.seq; return `<details class="ex"><summary><span>${esc(e.name)}${e.draft ? ' <span class="tag">draft</span>' : ''}${e.ecc ? ' <span class="tag">ekscentrik</span>' : ''}</span><span class="muted small">${esc(catName(e.cat))}${e.md || k?.md ? ' · ' + esc(e.md || k.md) : ''}</span></summary>
+      <dl>${EX_FIELDS.filter(([f]) => e[f]).map(([f, t]) => `<dt>${t}</dt><dd>${esc(e[f])}</dd>`).join('')}
+      ${!e.md && k?.md ? `<dt>Vendi në javë (nga kategoria)</dt><dd>${esc(k.md)}</dd>` : ''}${!e.rec && k?.recovery ? `<dt>Rikuperimi (nga kategoria)</dt><dd>${esc(k.recovery)}</dd>` : ''}
+      ${Number.isInteger(sq) ? `<dt>Stimuli në matricë</dt><dd>${esc(seqName(sq))}</dd>` : ''}</dl>
+      <div class="row"><button class="btn ghost" data-edit="${esc(e.id)}">Ndrysho</button><button class="btn danger" data-del="${esc(e.id)}">Fshi</button></div></details>`; }).join('')
       : `<p class="muted">${state.exercises.length ? 'Asnjë ushtrim nuk përputhet me kërkimin.' : 'Biblioteka është bosh. Shto ushtrimin e parë; kartela ka zbatimin, çfarë ngarkon, kujdesin, ditën në javë (MD) dhe rikuperimin.'}</p>`}
 
     <details class="explain"><summary>Kategoritë (${state.categories.length})</summary>
-      <p class="small muted">Kategoria përcakton stimulin, ditën e përshtatshme (MD-N) dhe rikuperimin minimal. Plotësoji sipas metodës tënde.</p>
-      <div class="scroll"><table class="stack"><thead><tr><th>Kategoria</th><th>Stimuli</th><th>MD</th><th>Rikuperimi</th></tr></thead><tbody>
-      ${state.categories.map((c) => `<tr class="click" data-cat-edit="${esc(c.id)}"><td><b>${esc(c.name)}</b></td><td>${esc(c.stimulus) || '<span class="muted">plotëso</span>'}</td><td>${esc(c.md)}</td><td>${esc(c.recovery)}</td></tr>`).join('')}
+      <p class="small muted">Përshkrimi i stimulit është nga Biblioteka jote. Dita (MD) dhe rikuperimi janë marrë nga Skema Stërvitore, Palestra dhe Rregullat e Sekuencimit; "Matrica" lidh kategorinë me stimulin e matricës 14×14. Prek një rresht për ta ndryshuar.</p>
+      <div class="scroll"><table class="stack"><thead><tr><th>Kategoria</th><th>Stimuli</th><th>MD</th><th>Rikuperimi</th><th>Matrica</th></tr></thead><tbody>
+      ${state.categories.map((c) => `<tr class="click" data-cat-edit="${esc(c.id)}"><td><b>${esc(c.name)}</b></td><td>${esc(c.stimulus) || '<span class="muted">plotëso</span>'}</td><td>${esc(c.md)}</td><td>${esc(c.recovery)}</td><td>${Number.isInteger(c.seq) ? esc(seqName(c.seq)) : '—'}</td></tr>`).join('')}
       </tbody></table></div>
       <div class="row"><button class="btn ghost" id="catAdd">Shto kategori</button></div>
-    </details>`;
+    </details>
+    ${docBox('Forcë Funksionale: nënkategoritë dhe shembull seance', DOCS.library, 'Biblioteka e Ushtrimeve (dokumenti yt)')}
+    ${manual(23)}`;
   },
 
   // ----- Load Monitor -----
@@ -197,7 +231,8 @@ const VIEWS = {
       <p><b>sRPE</b> = RPE × minuta e seancës.</p>
       <p><b>Ngarkesa akute</b>: shuma e sRPE në ${a.acuteDays} ditët e fundit (përfshirë sot). <b>Kronike</b>: mesatarja për ${a.acuteDays} ditë gjatë ${a.chronicDays} ditëve të fundit. <b>ACWR</b> = akute ÷ kronike.</p>
       <p>Pragjet: &lt;${a.low} e ulët, ${a.low}–${a.safe} e sigurt, ${a.safe}–${a.caution} kujdes, &gt;${a.caution} rrezik i lartë. ACWR është udhëzues dhe diskutohet në literaturë, nuk është e vërtetë absolute. Në 4 javët e para të dhënat kronike janë të paplota.</p>
-    </details>`;
+    </details>
+    ${manual(20)}`;
   },
 
   // ----- Prevention (muscle state + eccentric rule) -----
@@ -205,9 +240,9 @@ const VIEWS = {
     const m = state.config.eccentric.minDays;
     return `
     <div class="scroll"><table class="stack"><thead><tr><th>Gjendja e muskulit</th><th>Çfarë lejohet</th><th>Vendimi</th></tr></thead><tbody>
-      <tr><td><b>I freskët</b></td><td>Ekscentrik i plotë (vetëm MD-${m} ose më herët)</td><td><span class="v po">Po</span></td></tr>
-      <tr><td><b>I ngarkuar</b></td><td>Izometrik me 40–50% përpjekje</td><td><span class="v kufizuar">Kufizuar</span></td></tr>
-      <tr><td><b>Dhimbje e fortë</b></td><td>Pushim i zonës, stafi mjekësor</td><td><span class="v jo">Jo</span></td></tr>
+      <tr><td><b>Asnjë / E lehtë (i freskët)</b></td><td>Punë normale, edhe ndërtim rezistence; ekscentrik i plotë vetëm MD-${m} ose më herët</td><td><span class="v po">Po</span></td></tr>
+      <tr><td><b>Mesatare (i ngarkuar)</b></td><td>Ndrysho llojin e kontraktimit: izometrik 40–50%, mos e hiq punën</td><td><span class="v kufizuar">Kufizuar</span></td></tr>
+      <tr><td><b>E fortë / Dhimbje</b></td><td>Pushim i plotë i zonës, edhe pa izometrik; stafi mjekësor</td><td><span class="v jo">Jo</span></td></tr>
     </tbody></table></div>
     <h2>A lejohet ekscentriku sot?</h2>
     <div class="card"><div class="grid"><label>Ditë deri te ndeshja (MD-N)<select id="eD">${[1, 2, 3, 4, 5, 6, 7].map((n) => `<option value="${n}" ${n === 4 ? 'selected' : ''}>MD-${n}</option>`).join('')}</select></label></div>
@@ -220,7 +255,11 @@ const VIEWS = {
       <p>Ekscentriku i plotë lë dëmtim mikroskopik dhe dhimbje muskulore që zgjat 48–72 orë. Prandaj bëhet vetëm ≥72 orë para ndeshjes (MD-${m} ose më herët). Nga MD-${m - 1} punohet vetëm izometrik, koncentrik i lehtë dhe aktivizim, që këmbët të jenë të freskëta në ndeshje.</p>
       <p>Dozimet janë pikënisje, jo recetë. Dhimbja e fortë kërkon stafin mjekësor; aplikacioni nuk jep diagnozë.</p>
     </details>
-    ${pageHTML(PAGES.preventionMore)}`;
+    <p class="small muted">Tabela është nga Protokolli yt i Prevention (seksioni 1).</p>
+    ${docBox('Protokolli i Prevention: zonat, seancat sipas nivelit, gjuajtjet', DOCS.prevention, 'Prevention_Protokolli (dokumenti yt)')}
+    ${docBox('Biomekanika e ijes: 6 lëvizjet, muskujt, ushtrimet', DOCS.hip, 'Biomekanika_Ijes (dokumenti yt)')}
+    ${manual(11, 12)}
+    ${draftBox(PAGES.preventionMore)}`;
   },
 
   // ----- Settings -----
@@ -229,7 +268,7 @@ const VIEWS = {
     const f = (grp, key, lbl, step = 1) => `<label>${lbl}<input type="number" step="${step}" inputmode="decimal" data-cfg="${grp}.${key}" id="cfg-${grp}-${key}" value="${c[grp][key]}"></label>`;
     return `
     <p class="muted">Këto janë vlerësimet e tua praktike. Ndryshimet ruhen menjëherë në këtë pajisje.</p>
-    <h3>SSG</h3><div class="grid">${f('ssg', 'no', 'Indeksi "Jo" nga')}${f('ssg', 'limited', 'Indeksi "Kufizuar" nga')}${f('ssg', 'ratioMin', 'Raporti gjat.:gjer. min', 0.05)}${f('ssg', 'ratioMax', 'Raporti gjat.:gjer. max', 0.05)}</div>
+    <h3>SSG</h3><div class="grid">${f('ssg', 'no', 'Indeksi "Jo" nga')}${f('ssg', 'limited', 'Indeksi "Kufizuar" nga')}${f('ssg', 'ratioMin', 'Raporti gjat.:gjer. min', 0.05)}${f('ssg', 'ratioMax', 'Raporti gjat.:gjer. max', 0.05)}${f('ssg', 'maxSmall', 'Kufiri m²/lojtar nën 6v6')}</div>
     <h3>Distanca</h3><div class="grid">${f('distance', 'accelMax', 'Akselerim nën (m)')}${f('distance', 'maxSpeedFrom', 'Shpejtësi maks. nga (m)')}</div>
     <h3>ACWR</h3><div class="grid">${f('acwr', 'low', 'E ulët nën', 0.05)}${f('acwr', 'safe', 'E sigurt deri', 0.05)}${f('acwr', 'caution', 'Kujdes deri', 0.05)}${f('acwr', 'acuteDays', 'Ditë akute')}${f('acwr', 'chronicDays', 'Ditë kronike')}</div>
     <h3>Ekscentrik</h3><div class="grid">${f('eccentric', 'minDays', 'Ekscentrik i plotë nga MD-')}</div>
@@ -239,19 +278,27 @@ const VIEWS = {
     <div class="row"><button class="btn" id="bkSave">Shkarko kopjen</button><button class="btn ghost" id="bkCopy">Kopjo tekstin</button>
       <label class="btn ghost" style="display:inline-flex;flex-direction:row;align-items:center;color:var(--ink);font-weight:600">Rikthe nga skedari<input id="bkLoad" type="file" accept="application/json,.json" hidden></label></div>
     <div class="row"><button class="btn danger" id="reset">Kthe vlerat fillestare</button></div>
-    <p class="small muted">Versioni 0.1 · ${state.exercises.length} ushtrime · ${state.ssg.length} SSG · ${state.players.length} lojtarë · ${state.loads.length} regjistrime</p>`;
+    <p class="small muted">Versioni 0.2 · ${state.exercises.length} ushtrime · ${state.ssg.length} SSG · ${state.players.length} lojtarë · ${state.loads.length} regjistrime</p>`;
   },
 };
 
 const VERD = { po: 'Po', kufizuar: 'Kufizuar', jo: 'Jo' };
+const EX_FIELDS = [['format', 'Format / Lojtarë'], ['size', 'Përmasat'], ['sets', 'Sete x Kohë/Përs.'], ['rest', 'Pushimi'], ['intensity', 'Intensiteti'], ['notes', 'Shënime'],
+  ['how', 'Zbatimi'], ['load', 'Çfarë ngarkon'], ['care', 'Kujdes'], ['md', 'Vendi në javë'], ['rec', 'Rikuperimi'], ['src', 'Burimi']];
+// 4-week preseason plan from the coach's Excel: merged cells are filled down.
+const plan4Rows = (() => {
+  let last = [];
+  return PLAN4.slice(2).filter((r) => r.some(Boolean)).map((r) => {
+    const x = r.map((c, i) => (i < 5 && !c && !r[0] ? last[i] || '' : c)); if (r[0]) last = x; return x;
+  });
+})();
 const vb = (code) => `<span class="v ${code}">${VERD[code]}</span>`;
-const isHeavyCat = (id) => ['c1', 'c2', 'c5', 'c8', 'c9'].includes(id);
 
 Object.assign(VIEWS, {
-  warmup: () => pageHTML(PAGES.warmup),
-  strength: () => pageHTML(PAGES.strength),
-  speed: () => pageHTML(PAGES.speed),
-  rtp: () => `<p class="notice">Çdo vendim kthimi merret nga stafi mjekësor. Aplikacioni nuk zëvendëson diagnozën.</p>${pageHTML(PAGES.rtp)}`,
+  warmup: () => `${pageHTML(PAGES.warmup)}<p class="small muted">Dokumentet e tua nuk kanë ende një kapitull të veçantë për ngrohjen; kjo faqe është draft. Aktivizimi para ndeshjes dhe rutina RAMP përmenden te plani 4-javësh dhe te Manuali.</p>${manual(14, 18)}`,
+  strength: () => `${docHTML(DOCS.gym)}<p class="small muted">Burimi: Palestra_Ushtrimet_Pesha_Dita (dokumenti yt). Dozimet janë pikënisje, jo recetë.</p>${manual(9, 10)}${draftBox(PAGES.strength)}`,
+  speed: () => `${docHTML(DOCS.energy)}<p class="small muted">Burimi: Skema Stërvitore, Sistemet Energjitike (dokumenti yt). Dozimet janë pikënisje, jo recetë.</p>${manual(2, 3, 4, 5, 6, 7, 8)}${draftBox(PAGES.speed)}`,
+  rtp: () => `<p class="notice">Çdo vendim kthimi merret nga stafi mjekësor. Aplikacioni nuk zëvendëson diagnozën.</p>${pageHTML(PAGES.rtp)}<p class="small muted">Dokumentet e tua e prekin Return-to-Play vetëm te Manuali, kap. 15.5 (grupimi i lojtarëve në kthim); fazat më sipër janë draft.</p>${manual(15)}`,
 
   // ----- Microcycle + Session Builder -----
   microcycle() {
@@ -261,15 +308,15 @@ Object.assign(VIEWS, {
     const offs = [-6, -5, -4, -3, -2, -1, 0, 1];
     const sel = state.ui?.mDay && offs.includes(L.mdOffset(state.ui.mDay, m)) ? state.ui.mDay : (offs.map((o) => addDays(m, o)).find((d) => d >= today()) || addDays(m, -4));
     const catOf = (e) => state.categories.find((c) => c.id === e.cat);
+    const stim = (e) => e.seq ?? catOf(e)?.seq;
+    const exOf = (date) => (w.days[date]?.items || []).map((it) => state.exercises.find((e) => e.id === it.ex)).filter(Boolean);
     const checks = (date) => {
-      const off = L.mdOffset(date, m), items = (w.days[date]?.items || []).map((it) => state.exercises.find((e) => e.id === it.ex)).filter(Boolean);
-      const r = items.map((e) => L.placeCheck(e, catOf(e), off, minD, 'c5'));
-      // Day after a heavy stimulus: warn on SSG/COD-heavy work (SSG index rule).
-      const prev = (w.days[addDays(date, -1)]?.items || []).map((it) => state.exercises.find((e) => e.id === it.ex)).filter(Boolean);
-      if (prev.some((e) => isHeavyCat(e.cat)) && items.some((e) => e.cat === 'c10' || /ssg/i.test(e.name))) {
-        r.push({ code: 'kufizuar', label: 'Kufizuar', reason: 'Dje pati stimul të rëndë: SSG/COD sot vetëm me indeks të ulët ose gjysmën e vëllimit.' });
-      }
-      return { items, r, w: items.length ? L.worst(r) : null };
+      const off = L.mdOffset(date, m), items = exOf(date);
+      const r = items.map((e) => L.placeCheck(e, catOf(e), off, minD, ''));
+      // The coach's matrices: day after (yesterday -> today, today -> match) and same day.
+      const ys = exOf(addDays(date, -1)).map(stim).filter(Number.isInteger), ts = items.map(stim).filter(Number.isInteger);
+      const extra = items.length ? L.dayChecks(state.sequence, ys, ts, { matchYesterday: off === 1, matchTomorrow: off === -1, matchIdx: MATCH() }) : [];
+      return { items, r, extra, w: items.length ? L.worst([...r, ...extra]) : null };
     };
     const rows = offs.map((o) => {
       const d = addDays(m, o), c = checks(d), day = w.days[d];
@@ -280,7 +327,7 @@ Object.assign(VIEWS, {
     const off = L.mdOffset(sel, m), day = w.days[sel] || { items: [] }, c = checks(sel);
     const cat = state.ui?.mCat || state.categories[0]?.id;
     const opts = state.exercises.filter((e) => e.cat === cat).map((e) => {
-      const r = L.placeCheck(e, catOf(e), off, minD, 'c5');
+      const r = L.placeCheck(e, catOf(e), off, minD, '');
       return `<option value="${esc(e.id)}">${r.code === 'po' ? '✓ ' : r.code === 'jo' ? '✗ ' : '~ '}${esc(e.name)}</option>`;
     }).join('');
     return `
@@ -290,7 +337,7 @@ Object.assign(VIEWS, {
     <div class="card">
       ${c.items.length ? c.items.map((e, i) => `<div class="item"><div><b>${esc(e.name)}</b> ${vb(c.r[i].code)}<br><span class="small muted">${esc(c.r[i].reason)}</span></div><button class="btn ghost sm" data-rm="${i}" aria-label="Hiq">×</button></div>`).join('')
         : '<p class="muted">Seanca është bosh. Shto ushtrime nga Biblioteka.</p>'}
-      ${c.r.length > c.items.length ? `<div class="result kufizuar"><p>${esc(c.r[c.r.length - 1].reason)}</p></div>` : ''}
+      ${c.extra.map((x) => `<div class="result ${x.code}">${vb(x.code)}<p>${esc(x.reason)}</p></div>`).join('')}
       <div class="grid" style="margin-top:10px">
         <label>Kategoria<select id="mCat">${state.categories.map((k) => `<option value="${esc(k.id)}" ${k.id === cat ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select></label>
         <label>Ushtrimi<select id="mEx">${opts || '<option value="">Asnjë ushtrim</option>'}</select></label>
@@ -303,9 +350,10 @@ Object.assign(VIEWS, {
     </div>
     <details class="explain"><summary>Si kontrollohet seanca</summary>
       <p>Çdo ushtrim krahasohet me "vendin në javë" në Bibliotekë (ose të kategorisë së tij). Ekscentriku në më pak se ${minD} ditë para ndeshjes merr <b>Jo</b> (rregulli 72 orë); ushtrimi jashtë ditës së sugjeruar merr <b>Kufizuar</b>.</p>
-      <p>Nëse dje pati stimul të rëndë (forcë maksimale, fuqi, ekscentrik, RSA, shpejtësi), COD dhe SSG sot shënohen <b>Kufizuar</b>; kontrollo indeksin te dritarja SSG.</p>
+      <p>Pastaj çdo ushtrim kthehet në stimulin e matricës tënde 14×14 (nga kategoria, ose i vendosur te ushtrimi) dhe kontrollohet me <b>matricën "ditën pas"</b>: dje → sot, ndeshja dje (MD+1) → sot, sot → ndeshja nesër (MD-1). Stimujt e së njëjtës ditë kontrollohen me <b>matricën "brenda ditës"</b>. Shfaqen vetëm Kufizuar dhe Jo, me shpjegimin tënd nga Rregullat e Sekuencimit.</p>
       <p>"Seanca u krye" regjistron RPE × minuta për çdo lojtar te Load Monitor. Ndrysho aty RPE-në individuale nëse ndryshon.</p>
-    </details>`;
+    </details>
+    ${manual(1, 14, 16, 19)}`;
   },
 
   // ----- Preseason -----
@@ -317,7 +365,7 @@ Object.assign(VIEWS, {
       const sum = state.loads.filter((e) => e.date >= a && e.date <= b).reduce((s, e) => s + L.srpe(e.rpe, e.minutes), 0);
       return Math.round(sum / state.players.length);
     };
-    const max = Math.max(...p.curve.map((w) => Math.max(w.vol, w.int)), 100);
+    const max = Math.max(...p.curve.map((w) => Math.max(w.vol, w.int)), 100), psW = state.ui?.psW || 1;
     return `
     <div class="grid"><label>Fillimi i fazës (e hënë e javës 1)<input id="psStart" type="date" value="${p.start}"></label>
       <label>Java referencë (sRPE/lojtar)<input id="psRef" type="number" inputmode="numeric" value="${p.refLoad}"></label></div>
@@ -331,8 +379,13 @@ Object.assign(VIEWS, {
     <p class="small muted">Shtylla e errët: vëllimi · e çelët: intensiteti. "Realizuar" = mesatarja për lojtar nga Load Monitor.</p>
 
     <h2>Plani 4-javësh</h2>
-    <div class="scroll"><table class="stack"><thead><tr><th>Java</th><th>Fokusi</th><th>Forcë</th><th>Aerobik</th><th>Loja</th></tr></thead><tbody>
-    ${PRESEASON.plan4.map((r) => `<tr>${r.map((c, i) => `<td>${i ? esc(c) : `<b>${esc(c)}</b>`}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <p class="small muted">Nga Excel-i yt "4Jave_Ushtrime": ${plan4Rows.length} rreshta, seancat AM/PM për çdo ditë.</p>
+    <div class="chips">${[1, 2, 3, 4].map((n) => `<button data-psw="${n}" aria-pressed="${n === psW}">Java ${n}</button>`).join('')}</div>
+    <div class="scroll"><table class="stack"><thead><tr><th>Dita</th><th>Ushtrimi</th><th>Formacioni / Fusha</th><th>Dozimi</th><th>Sistemi / Intensiteti</th><th>Kriteri i suksesit</th></tr></thead><tbody>
+    ${plan4Rows.filter((r) => r[0] === String(psW)).map((r) => /^PUSHIM/i.test(r[3]) ? `<tr><td><b>${esc(r[1])}</b></td><td colspan="5">${esc(r[3])}</td></tr>`
+      : `<tr><td><b>${esc(r[1])}</b> ${esc(r[3])}<br><span class="small muted">${esc(r[4])}</span></td><td>${esc(r[5])}. <b>${esc(r[6])}</b><br><span class="small muted">${esc(r[7])}</span></td>
+        <td>${esc(r[8])}${r[9] && r[9] !== '—' ? `<br>${esc(r[9])}` : ''}</td><td>${esc(r[10])}${r[11] && r[11] !== '—' ? ` · punë ${esc(r[11])}` : ''}${r[12] && r[12] !== '—' ? ` · pushim ${esc(r[12])}` : ''}</td>
+        <td>${esc(r[13])}${r[14] && r[14] !== 'N/A' ? ` (${esc(r[14])})` : ''}<br><b>${esc(r[15])}</b></td><td>${esc(r[16])}</td></tr>`).join('')}</tbody></table></div>
 
     <h2>Teste në fillim dhe në fund</h2>
     <p>${PRESEASON.tests.map(esc).join(' · ')}</p>
@@ -342,29 +395,40 @@ Object.assign(VIEWS, {
     <p>Në javët e para rritet vëllimi me intensitet të moderuar, që indet të përshtaten. Pasi vëllimi arrin kulmin (java 4), ulet gradualisht ndërsa intensiteti rritet drejt kërkesave të ndeshjes. Rritja e ngarkesës nga java në javë mbahet afër ACWR 0.8–1.3.</p>
     <h2>Forcë dhe aerobik në të njëjtën ditë</h2>
     <p>Kur të dyja bëhen në një ditë, forca bëhet para kondicionit, ose me ≥6 orë ndarje. Intervalet e gjata vrapimi pas forcës së rëndë ulin cilësinë e forcës; SSG-të aerobike ngarkojnë më pak se vrapimi linear i gjatë.</p>
-    <p class="small muted"><span class="tag">draft</span> Kurba dhe plani janë draft nga Claude; parafrazim i literaturës së periodizimit (p.sh. Bompa, Issurin). Ndryshoji vlerat në tabelë.</p>`;
+    <p class="small muted"><span class="tag">draft</span> Kurba 7-javëshe dhe dy paragrafët e fundit janë draft nga Claude (parafrazim i literaturës së periodizimit, p.sh. Bompa, Issurin), sepse dokumentet e tua nuk kanë kurbë numerike. Ndryshoji vlerat në tabelë.</p>
+    ${manual(17)}`;
   },
 
-  // ----- Sequencing -----
+  // ----- Sequencing (coach's matrices) -----
   sequence() {
-    const q = state.sequence, y = state.ui?.qY ?? 0, t = state.ui?.qT ?? 0, cell = q.matrix[`${y}|${t}`];
+    const q = state.sequence, mode = state.ui?.qMode === 'same' ? 'same' : 'next', M = q[mode];
+    const y = state.ui?.qY ?? 0, t = state.ui?.qT ?? 5, cell = M[`${y}|${t}`];
+    const [l1, l2] = mode === 'next' ? ['Dje bëra', 'Sot dua të bëj'] : ['Stimuli i parë', 'Në të njëjtën ditë me'];
     return `
+    <div class="seg" role="radiogroup" aria-label="Matrica">
+      <label><input type="radio" name="qMode" value="next" ${mode === 'next' ? 'checked' : ''}> Ditën pas</label>
+      <label><input type="radio" name="qMode" value="same" ${mode === 'same' ? 'checked' : ''}> Brenda së njëjtës ditë</label></div>
     <div class="card"><div class="grid">
-      <label>Dje bëra<select id="qY">${q.types.map((n, i) => `<option value="${i}" ${i == y ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
-      <label>Sot dua të bëj<select id="qT">${q.types.map((n, i) => `<option value="${i}" ${i == t ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label></div>
-      ${cell ? `<div class="result ${cell.v}">${vb(cell.v)}<p>${esc(cell.why || 'Pa shpjegim.')}</p></div>` : '<div class="result"><b>Pa rregull ende</b><p>Kjo kombinim nuk është plotësuar në matricë.</p></div>'}
-      <div class="row"><span class="small muted">Vendos:</span>${['po', 'kufizuar', 'jo'].map((v) => `<button class="btn ghost sm" data-setv="${v}">${VERD[v]}</button>`).join('')}${cell ? '<button class="btn ghost sm" data-setv="">Fshi</button>' : ''}</div>
+      <label>${l1}<select id="qY">${q.types.map((n, i) => `<option value="${i}" ${i == y ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+      <label>${l2}<select id="qT">${q.types.map((n, i) => `<option value="${i}" ${i == t ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label></div>
+      ${cell ? `<div class="result ${cell.v}">${vb(cell.v)}<p>${esc(cell.why || 'Pa shpjegim.')}</p></div>`
+        : `<div class="result"><b>${mode === 'same' && y == t ? 'I njëjti stimul' : 'Pa rregull'}</b><p>${mode === 'same' && y == t ? 'Matrica brenda ditës nuk krahason një stimul me veten.' : 'Kjo kombinim nuk është plotësuar në matricë.'}</p></div>`}
+      <div class="row"><span class="small muted">Ndrysho:</span>${['po', 'kufizuar', 'jo'].map((v) => `<button class="btn ghost sm" data-setv="${v}">${VERD[v]}</button>`).join('')}${cell ? '<button class="btn ghost sm" data-setv="">Fshi</button>' : ''}</div>
       <label>Pse (shpjegimi që shfaqet)<textarea id="qWhy">${esc(cell?.why || '')}</textarea></label>
     </div>
-    <h2>Matrica ${q.types.length}×${q.types.length}</h2>
-    <p class="small muted">Rreshti = dje, kolona = sot. Prek një qelizë për ta hapur.</p>
+    <h2>Matrica ${mode === 'next' ? '"ditën pas"' : '"brenda ditës"'} ${q.types.length}×${q.types.length}</h2>
+    <p class="small muted">${mode === 'next' ? 'Rreshti = dje, kolona = sot' : 'Rreshti = stimuli i parë, kolona = i dyti'}. Prek një qelizë për ta hapur.</p>
     <div class="scroll"><table class="matrix"><thead><tr><th></th>${q.types.map((_, i) => `<th>${i + 1}</th>`).join('')}</tr></thead><tbody>
-      ${q.types.map((n, i) => `<tr><th data-ren="${i}" title="Riemërto">${i + 1}. ${esc(n)}</th>${q.types.map((_, j) => { const c = q.matrix[`${i}|${j}`]; return `<td class="mc ${c ? c.v : ''}" data-ij="${i}|${j}" title="${esc(n)} → ${esc(q.types[j])}">${c ? VERD[c.v][0] : ''}</td>`; }).join('')}</tr>`).join('')}
+      ${q.types.map((n, i) => `<tr><th data-ren="${i}" title="Riemërto">${i + 1}. ${esc(n)}</th>${q.types.map((_, j) => { const c = M[`${i}|${j}`]; return `<td class="mc ${c ? c.v : ''}${i == y && j == t ? ' sel' : ''}" data-ij="${i}|${j}" title="${esc(n)} → ${esc(q.types[j])}">${c ? VERD[c.v][0] : ''}</td>`; }).join('')}</tr>`).join('')}
     </tbody></table></div>
-    <p class="notice">Matrica jote 14×14 dhe 9 rregullat ishin në Excel. Tani janë plotësuar vetëm qelizat që dalin nga rregulli i SSG pas stimuli të rëndë; plotëso të tjerat ose m'i dërgo dhe i fus unë.</p>
+    <p class="small muted">Të dyja matricat, 14 stimujt dhe rregullat janë nga dokumenti yt "Rregullat e Sekuencimit Javor". Mikrocikli i përdor për të kontrolluar çdo ditë.</p>
     <h2>Rregullat (${q.rules.length})</h2>
-    ${q.rules.length ? `<ol>${q.rules.map((r, i) => `<li><span style="white-space:pre-wrap">${esc(r)}</span> <button class="btn ghost sm" data-rule="${i}">Ndrysho</button></li>`).join('')}</ol>` : '<p class="muted">Ende pa rregulla.</p>'}
-    <div class="row"><button class="btn ghost" id="ruleAdd">Shto rregull</button></div>`;
+    ${q.rules.map((r, i) => `<details class="ex"><summary><span><b>${i + 1}.</b> ${esc(r.t || r.p)}</span></summary><p style="white-space:pre-wrap">${esc(r.p)}</p>
+      <div class="row"><button class="btn ghost sm" data-rule="${i}">Ndrysho</button></div></details>`).join('')}
+    <div class="row"><button class="btn ghost" id="ruleAdd">Shto rregull</button></div>
+    ${docBox('Profili i çdo stimuli dhe rikuperimi', DOCS.seqIntro, 'Rregullat_Sekuencimit_Javor (dokumenti yt)')}
+    ${docBox('Shembuj javësh, indeksi i kombinuar, filtri i plasimit', DOCS.seqRest, 'Rregullat_Sekuencimit_Javor (dokumenti yt)')}
+    ${manual(13, 22)}`;
   },
 
   // ----- Tests / GPS / VALD -----
@@ -397,7 +461,8 @@ Object.assign(VIEWS, {
     <details class="explain"><summary>GPS dhe VALD</summary>
       <p>Eksportet e GPS-it (distanca totale, HSR, sprinte, shpejtësia maksimale) dhe të VALD-it (ForceDecks, NordBord, ForceFrame) kanë kolona të ndryshme sipas markës. Kthe kolonat që të duhen në formatin e mësipërm, një metrikë për rresht.</p>
       <p>Kur të më dërgosh një skedar shembull nga pajisjet e tua, e lidh importin drejtpërdrejt me formatin e tyre.</p>
-    </details>`;
+    </details>
+    ${manual(21, 20)}`;
   },
 });
 
@@ -422,9 +487,13 @@ function bindSSG() {
     if (near) {
       const idx = L.ssgIndex(near.cod, near.neuro), r = L.ssgVerdict(idx, true, c.ssg);
       out += `<p class="small muted">Profili merret nga varianti më i afërt: <b>${esc(near.format)} ${esc(near.variant)}</b> (${Math.round(L.m2PerPlayer(near.length, near.width, near.players, near.neutrals))} m²/lj)${same.length ? '' : ', me numër tjetër lojtarësh'}.</p>
-      <div class="kv"><div><span>Aer.</span><b>${near.aer}%</b></div><div><span>Neuro</span><b>${near.neuro}%</b></div><div><span>COD</span><b>${near.cod}%</b></div><div><span>RSA</span><b>${near.rsa}%</b></div><div><span>Speed</span><b>${near.speed}%</b></div></div>
+      <div class="kv"><div><span>Aer.</span><b>${near.aer}%</b></div><div><span>Neuro</span><b>${near.neuro}%</b></div><div><span>COD</span><b>${near.cod}%</b></div><div><span>RSA</span><b>${near.rsa}%</b></div><div><span>Speed</span><b>${near.speed}%</b></div>${near.force != null ? `<div><span>Forcë</span><b>${near.force}%</b></div>` : ''}</div>
       <div class="result ${r.code}"><span class="big">Indeksi ${idx}</span> ${badge(r)}<p>Pas stimuli të rëndë: ${esc(r.reason)}</p></div>`;
     }
+    const lim = L.ssgLimit(state.ssg, Math.round(P / 2), m2, c.ssg.maxSmall);
+    if (lim.length) out += `<div class="notice"><b>Jashtë kufirit të arsyeshëm.</b> ${lim.map(esc).join(' ')}</div>`;
+    const diag = Math.sqrt(Lg * Lg + W * W);
+    out += `<p class="small muted">Diagonalja e fushës: ${diag.toFixed(1)} m (për sprint diagonal: ${esc(L.distanceType(diag, c.distance).label)}).</p>`;
     $('#cOut').innerHTML = out;
   };
   const dims = () => {
@@ -446,18 +515,18 @@ function bindSSG() {
 }
 
 function editSSG(id) {
-  const v = state.ssg.find((x) => x.id === id) || { format: '', variant: 'Standard', players: 8, neutrals: 0, length: 30, width: 25, aer: 0, neuro: 0, cod: 0, rsa: 0, speed: 0, notes: '' };
+  const v = state.ssg.find((x) => x.id === id) || { format: '', variant: 'Standard', players: 8, neutrals: 0, length: 30, width: 25, aer: 0, neuro: 0, cod: 0, rsa: 0, speed: 0, force: 0, notes: '' };
   const n = (k, lbl) => `<label>${lbl}<input name="${k}" type="number" inputmode="decimal" min="0" value="${esc(v[k])}" required></label>`;
   openDialog(`<h3>${id ? 'Ndrysho variantin' : 'Variant i ri'}</h3>
     <div class="grid"><label>Format<input name="format" value="${esc(v.format)}" placeholder="4v4" required></label><label>Varianti<input name="variant" value="${esc(v.variant)}"></label>
     ${n('players', 'Lojtarë')}${n('neutrals', 'Neutralë')}${n('length', 'Gjatësia m')}${n('width', 'Gjerësia m')}
-    ${n('aer', 'Aer. %')}${n('neuro', 'Neuro %')}${n('cod', 'COD %')}${n('rsa', 'RSA %')}${n('speed', 'Speed %')}</div>
+    ${n('aer', 'Aer. %')}${n('neuro', 'Neuro %')}${n('cod', 'COD %')}${n('rsa', 'RSA %')}${n('speed', 'Speed %')}${n('force', 'Forcë %')}</div>
     <label>Shënime: çfarë punon, rrit, rrezikon, kur në javë<textarea name="notes">${esc(v.notes)}</textarea></label>
     <div class="row"><button class="btn" value="save">Ruaj</button><button class="btn ghost" value="cancel" formnovalidate>Anulo</button>${id ? '<button class="btn danger" value="del" formnovalidate>Fshi</button>' : ''}</div>`,
   (fd, act) => {
     if (act === 'del') { state.ssg = state.ssg.filter((x) => x.id !== id); persist(); render(); return; }
     const o = { id: id || S.uid(), format: fd.get('format').trim(), variant: fd.get('variant').trim(), notes: fd.get('notes').trim() };
-    for (const k of ['players', 'neutrals', 'length', 'width', 'aer', 'neuro', 'cod', 'rsa', 'speed']) o[k] = num(fd.get(k));
+    for (const k of ['players', 'neutrals', 'length', 'width', 'aer', 'neuro', 'cod', 'rsa', 'speed', 'force']) o[k] = num(fd.get(k));
     state.ssg = id ? state.ssg.map((x) => (x.id === id ? o : x)) : [...state.ssg, o];
     persist(); render();
   });
@@ -474,19 +543,26 @@ function bindLibrary() {
   $('#catAdd').onclick = () => editCategory();
 }
 
+const seqOptions = (cur, none) => `<option value="">${none}</option>${state.sequence.types.map((n, i) => `<option value="${i}" ${cur === i ? 'selected' : ''}>${i + 1}. ${esc(n)}</option>`).join('')}`;
+const seqVal = (v) => (v === '' || v == null ? undefined : Number(v));
+
 function editExercise(id) {
-  const e = state.exercises.find((x) => x.id === id) || { name: '', cat: state.ui?.libCat || state.categories[0]?.id, how: '', load: '', care: '', md: '', rec: '', src: '' };
+  const e = state.exercises.find((x) => x.id === id) || { name: '', cat: state.ui?.libCat || state.categories[0]?.id };
   const t = (k, lbl) => `<label>${lbl}<textarea name="${k}">${esc(e[k])}</textarea></label>`;
   openDialog(`<h3>${id ? 'Ndrysho ushtrimin' : 'Ushtrim i ri'}</h3>
     <label>Emri<input name="name" value="${esc(e.name)}" required></label>
     <label>Kategoria<select name="cat">${state.categories.map((c) => `<option value="${esc(c.id)}" ${c.id === e.cat ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
-    ${t('how', 'Zbatimi')}${t('load', 'Çfarë ngarkon')}${t('care', 'Kujdes')}
+    <div class="grid">${['format', 'size', 'sets', 'rest', 'intensity'].map((k) => `<label>${EX_FIELDS.find((f) => f[0] === k)[1]}<input name="${k}" value="${esc(e[k])}"></label>`).join('')}</div>
+    ${t('notes', 'Shënime')}${t('how', 'Zbatimi')}${t('load', 'Çfarë ngarkon')}${t('care', 'Kujdes')}
     <div class="grid"><label>Vendi në javë (MD)<input name="md" value="${esc(e.md)}" placeholder="MD-4"></label><label>Rikuperimi<input name="rec" value="${esc(e.rec)}" placeholder="72 orë"></label></div>
+    <label>Stimuli në matricën e sekuencimit<select name="seq">${seqOptions(e.seq, 'Si kategoria')}</select></label>
+    <label class="check"><input type="checkbox" name="ecc" ${e.ecc ? 'checked' : ''}> Ekscentrik i plotë (rregulli 72 orë para ndeshjes)</label>
     <label>Burimi (dokumenti yt ose parafrazim me burim)<input name="src" value="${esc(e.src)}"></label>
     <div class="row"><button class="btn" value="save">Ruaj</button><button class="btn ghost" value="cancel" formnovalidate>Anulo</button></div>`,
   (fd) => {
-    const o = { id: id || S.uid() };
-    for (const k of ['name', 'cat', 'how', 'load', 'care', 'md', 'rec', 'src']) o[k] = String(fd.get(k) || '').trim();
+    const o = { ...e, id: id || S.uid(), seq: seqVal(fd.get('seq')), ecc: !!fd.get('ecc') };
+    delete o.draft;
+    for (const k of ['name', 'cat', 'format', 'size', 'sets', 'rest', 'intensity', 'notes', 'how', 'load', 'care', 'md', 'rec', 'src']) o[k] = String(fd.get(k) || '').trim();
     state.exercises = id ? state.exercises.map((x) => (x.id === id ? o : x)) : [...state.exercises, o];
     persist(); render();
   });
@@ -499,10 +575,11 @@ function editCategory(id) {
     <label>Emri<input name="name" value="${esc(c.name)}" required></label>
     <label>Stimuli<textarea name="stimulus">${esc(c.stimulus)}</textarea></label>
     <div class="grid"><label>Dita e përshtatshme (MD-N)<input name="md" value="${esc(c.md)}"></label><label>Rikuperimi minimal<input name="recovery" value="${esc(c.recovery)}"></label></div>
+    <label>Stimuli në matricën e sekuencimit<select name="seq">${seqOptions(c.seq, 'Pa lidhje')}</select></label>
     <div class="row"><button class="btn" value="save">Ruaj</button><button class="btn ghost" value="cancel" formnovalidate>Anulo</button>${id && !used ? '<button class="btn danger" value="del" formnovalidate>Fshi</button>' : ''}</div>`,
   (fd, act) => {
     if (act === 'del') { state.categories = state.categories.filter((x) => x.id !== id); persist(); render(); return; }
-    const o = { id: id || S.uid(), name: fd.get('name').trim(), stimulus: fd.get('stimulus').trim(), md: fd.get('md').trim(), recovery: fd.get('recovery').trim() };
+    const o = { ...c, id: id || S.uid(), name: fd.get('name').trim(), stimulus: fd.get('stimulus').trim(), md: fd.get('md').trim(), recovery: fd.get('recovery').trim(), seq: seqVal(fd.get('seq')) };
     state.categories = id ? state.categories.map((x) => (x.id === id ? o : x)) : [...state.categories, o];
     persist(); render();
   });
@@ -557,7 +634,7 @@ function bindSettings() {
     catch (err) { toast(err.message); }
     e.target.value = '';
   };
-  $('#reset').onclick = () => confirmBox('Të kthej pragjet dhe SSG-të fillestare? Ushtrimet dhe ngarkesat mbeten.', 'Kthe', () => {
+  $('#reset').onclick = () => confirmBox('Të kthej pragjet dhe 33 SSG-të e dokumentit tënd? Ushtrimet dhe ngarkesat mbeten.', 'Kthe', () => {
     const d = S.resetDefaults(); state.config = d.config; state.ssg = d.ssg; persist(); render();
   });
 }
@@ -591,28 +668,31 @@ function bindPreseason() {
   const p = state.preseason;
   $('#psStart').onchange = (e) => { p.start = e.target.value; persist(); render(); };
   $('#psRef').onchange = (e) => { p.refLoad = num(e.target.value, p.refLoad); persist(); render(); };
+  view.querySelectorAll('[data-psw]').forEach((b) => b.onclick = () => { state.ui = { ...state.ui, psW: Number(b.dataset.psw) }; render(); });
   view.querySelectorAll('[data-ps]').forEach((i) => i.onchange = () => { const [w, k] = i.dataset.ps.split('.'); p.curve[w][k] = num(i.value, p.curve[w][k]); persist(); render(); });
 }
 
 function bindSequence() {
-  const q = state.sequence;
+  const q = state.sequence, M = () => q[state.ui?.qMode === 'same' ? 'same' : 'next'];
   const pick = () => { state.ui = { ...state.ui, qY: Number($('#qY').value), qT: Number($('#qT').value) }; render(); };
   $('#qY').onchange = pick; $('#qT').onchange = pick;
+  view.querySelectorAll('input[name=qMode]').forEach((r) => r.onchange = () => { state.ui = { ...state.ui, qMode: r.value }; render(); });
   view.querySelectorAll('[data-setv]').forEach((b) => b.onclick = () => {
     const k = `${$('#qY').value}|${$('#qT').value}`;
-    if (!b.dataset.setv) delete q.matrix[k]; else q.matrix[k] = { v: b.dataset.setv, why: $('#qWhy').value.trim() };
+    if (!b.dataset.setv) delete M()[k]; else M()[k] = { v: b.dataset.setv, why: $('#qWhy').value.trim() };
     persist(); render();
   });
-  $('#qWhy').onchange = () => { const k = `${$('#qY').value}|${$('#qT').value}`; if (q.matrix[k]) { q.matrix[k].why = $('#qWhy').value.trim(); persist(); } };
+  $('#qWhy').onchange = () => { const k = `${$('#qY').value}|${$('#qT').value}`; if (M()[k]) { M()[k].why = $('#qWhy').value.trim(); persist(); } };
   view.querySelectorAll('[data-ij]').forEach((td) => td.onclick = () => { const [i, j] = td.dataset.ij.split('|').map(Number); state.ui = { ...state.ui, qY: i, qT: j }; render(); scrollTo(0, 0); });
   view.querySelectorAll('[data-ren]').forEach((th) => th.onclick = () => {
     const i = Number(th.dataset.ren);
-    openDialog(`<h3>Riemërto llojin ${i + 1}</h3><label>Emri<input name="n" value="${esc(q.types[i])}" required></label><div class="row"><button class="btn" value="ok">Ruaj</button><button class="btn ghost" value="cancel" formnovalidate>Anulo</button></div>`,
+    openDialog(`<h3>Riemërto stimulin ${i + 1}</h3><label>Emri<input name="n" value="${esc(q.types[i])}" required></label><div class="row"><button class="btn" value="ok">Ruaj</button><button class="btn ghost" value="cancel" formnovalidate>Anulo</button></div>`,
       (fd) => { q.types[i] = fd.get('n').trim(); persist(); render(); });
   });
-  const editRule = (i) => openDialog(`<h3>${i == null ? 'Rregull i ri' : `Rregulli ${i + 1}`}</h3><label>Teksti<textarea name="r" required>${esc(i == null ? '' : q.rules[i])}</textarea></label>
+  const editRule = (i) => { const r = i == null ? { t: '', p: '' } : q.rules[i]; openDialog(`<h3>${i == null ? 'Rregull i ri' : `Rregulli ${i + 1}`}</h3>
+    <label>Titulli<input name="t" value="${esc(r.t)}" required></label><label>Shpjegimi<textarea name="p">${esc(r.p)}</textarea></label>
     <div class="row"><button class="btn" value="ok">Ruaj</button><button class="btn ghost" value="cancel" formnovalidate>Anulo</button>${i == null ? '' : '<button class="btn danger" value="del" formnovalidate>Fshi</button>'}</div>`,
-  (fd, act) => { if (act === 'del') q.rules.splice(i, 1); else if (i == null) q.rules.push(fd.get('r').trim()); else q.rules[i] = fd.get('r').trim(); persist(); render(); });
+  (fd, act) => { const o = { t: fd.get('t').trim(), p: fd.get('p').trim() }; if (act === 'del') q.rules.splice(i, 1); else if (i == null) q.rules.push(o); else q.rules[i] = o; persist(); render(); }); };
   $('#ruleAdd').onclick = () => editRule(null);
   view.querySelectorAll('[data-rule]').forEach((b) => b.onclick = () => editRule(Number(b.dataset.rule)));
 }
@@ -644,6 +724,7 @@ function render() {
   $('#title').textContent = key === 'home' ? 'Performanca fizike' : key === 'settings' ? 'Cilësimet' : m.name;
   $('#back').hidden = key === 'home';
   view.innerHTML = VIEWS[key] ? VIEWS[key]() : planned(key);
+  labelTables(view);
   BIND[key]?.();
 }
 

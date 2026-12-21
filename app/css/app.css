@@ -93,6 +93,7 @@ input.cell{width:4.5em;min-height:36px;padding:4px 6px;text-align:right}
 table.matrix{font-size:13px;width:auto}table.matrix th{white-space:nowrap;cursor:pointer;font-size:12px}
 td.mc{width:30px;height:30px;text-align:center;cursor:pointer;border:1px solid var(--line);font-weight:600;padding:0}
 td.mc.po{background:var(--po-bg);color:var(--po)}td.mc.kufizuar{background:var(--kuf-bg);color:var(--kuf)}td.mc.jo{background:var(--jo-bg);color:var(--jo)}
+td.mc.sel{outline:3px solid var(--accent);outline-offset:-3px}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:9}
 
 @media(max-width:600px){table{font-size:13px}th,td{padding:6px 5px}

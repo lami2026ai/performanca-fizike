@@ -4,7 +4,8 @@
 <body><h1>Teste formulash</h1><p id="sum">Po ekzekutohen…</p><ol id="out"></ol>
 <script type="module">
 import * as L from './js/logic.js';
-import { DEFAULT_CONFIG as C, DEFAULT_SSG } from './js/defaults.js';
+import { DEFAULT_CONFIG as C } from './js/defaults.js';
+import { SSG_V, LIB_CATS, LIB_EX, SEQ, SSG_OVER } from './js/coach-data.js';
 const out = document.getElementById('out'); let pass = 0, fail = 0;
 const t = (name, got, want) => {
   const ok = JSON.stringify(got) === JSON.stringify(want); ok ? pass++ : fail++;
@@ -13,7 +14,7 @@ const t = (name, got, want) => {
 };
 // SSG examples from CLAUDE.md
 const ex = { '3v3 Compact': [35, 94, 'jo'], '3v3 Standard': [60, 80, 'jo'], '4v4 Standard': [94, 60, 'kufizuar'], '5v5 Standard': [105, 45, 'po'] };
-for (const v of DEFAULT_SSG) {
+for (const v of SSG_V.filter((x) => ex[`${x.format} ${x.variant}`])) {
   const [m2, idx, code] = ex[`${v.format} ${v.variant}`];
   t(`${v.format} ${v.variant} m²/lojtar`, Math.round(L.m2PerPlayer(v.length, v.width, v.players, v.neutrals)), m2);
   t(`${v.format} ${v.variant} indeksi`, L.ssgIndex(v.cod, v.neuro), idx);
@@ -72,6 +73,27 @@ t('Ndryshimi CMJ +10%', L.testChange(40, 44, false), { pct: 10, better: true });
 t('Sprint më i shpejtë = përmirësim', L.testChange(1.8, 1.75, true).better, true);
 t('CSV me presje', L.parseCSV('data,lojtari,testi,vlera\n2026-12-20,Lojtar A,CMJ (cm),41.5'), [{ date: '2026-12-20', player: 'Lojtar A', test: 'CMJ (cm)', value: 41.5 }]);
 t('CSV me pikëpresje dhe presje dhjetore', L.parseCSV('2026-12-20;Lojtar B;Sprint 10 m (s);1,82')[0].value, 1.82);
+// Coach's documents (coach-data.js)
+t('Biblioteka: 11 kategori, 127 ushtrime', [LIB_CATS.length, LIB_EX.length], [11, 127]);
+t('Çdo ushtrim ka kategori ekzistuese', LIB_EX.every((e) => LIB_CATS.some((c) => c.id === e.cat)), true);
+t('SSG: 33 variante, të gjitha me %Forcë', [SSG_V.length, SSG_V.every((v) => Number.isFinite(v.force))], [33, true]);
+t('Rondo: 9 rreshta sipas rolit', SSG_OVER.length, 9);
+t('Sekuencimi: 14 stimuj, 196 + 182 qeliza, 9 rregulla', [SEQ.types.length, Object.keys(SEQ.next).length, Object.keys(SEQ.same).length, SEQ.rules.length], [14, 196, 182, 9]);
+t('Dje Forcë Maks. → sot Sprint = Jo', L.seqVerdict(SEQ.next, 0, 5).code, 'jo');
+t('Dje ndeshje → sot Rikuperim = Po', L.seqVerdict(SEQ.next, 13, 11).code, 'po');
+t('Diagonalja e së njëjtës ditë nuk ka rregull', L.seqVerdict(SEQ.same, 3, 3), null);
+const dc = L.dayChecks(SEQ, [0], [5]);
+t('dayChecks: Forcë Maks. dje, Sprint sot', [dc.length, dc[0].code], [1, 'jo']);
+t('dayChecks: D+1 nga ndeshja, Forcë Maks.', L.dayChecks(SEQ, [], [0], { matchYesterday: true })[0].code, 'jo');
+t('dayChecks: RSA para ndeshjes', L.dayChecks(SEQ, [], [6], { matchTomorrow: true })[0].code, 'jo');
+t('dayChecks: Forcë Maks. + Sprint në të njëjtën ditë', L.dayChecks(SEQ, [], [0, 5])[0].code, 'jo');
+t('dayChecks: Po nuk shfaqet', L.dayChecks(SEQ, [13], [11]).length, 0);
+t('Kufiri: 4v4 në 45x35 (197 m²/lj) del jashtë', L.ssgLimit(SSG_V, 4, 197).length > 0, true);
+t('Kufiri: 4v4 Standard brenda', L.ssgLimit(SSG_V, 4, 94).length, 0);
+t('Kufiri: 1v1 me 90x60 jashtë', L.ssgLimit(SSG_V, 1, 2700).length > 0, true);
+t('Ekscentrik me flamur: Jo në MD-3', L.placeCheck({ name: 'Nordic', ecc: true, cat: 'k6' }, { md: 'MD-4' }, -3, 4, 'x').code, 'jo');
+t('Ekscentrik me flamur: Po në MD-4', L.placeCheck({ name: 'Nordic', ecc: true, cat: 'k6' }, { md: 'MD-4' }, -4, 4, 'x').code, 'po');
+
 document.getElementById('sum').textContent = `${pass} kaluan, ${fail} dështuan`;
 document.title = `Teste: ${pass}/${pass + fail}`;
 </script></body></html>

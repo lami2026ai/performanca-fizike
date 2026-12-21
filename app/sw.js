@@ -1,6 +1,6 @@
 // Offline: cache the app shell. Network first (so updates arrive when online), cache when offline.
-const CACHE = 'fps-v3';
-const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/logic.js', 'js/defaults.js', 'js/store.js', 'js/content.js', 'js/library-data.js',
+const CACHE = 'fps-v4';
+const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/logic.js', 'js/defaults.js', 'js/store.js', 'js/content.js', 'js/library-data.js', 'js/coach-data.js',
   'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {

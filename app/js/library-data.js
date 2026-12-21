@@ -1,7 +1,6 @@
 // DRAFT library written by Claude from general sports-science knowledge (own words, sources noted).
 // Every item is a starting point for the coach to check and correct; doses are not prescriptions.
 
-export const SEED_VERSION = 1;
 
 // Fills only empty fields of the default categories (ids c1..c11).
 export const CATEGORY_DRAFT = {

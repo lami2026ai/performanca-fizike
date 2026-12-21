@@ -127,19 +127,54 @@ export const worst = (list) => list.reduce((w, r) => (RANK[r.code] > RANK[w.code
 
 // Check one exercise placed on a day. cat = its category, minDays = eccentric rule.
 export function placeCheck(exercise, category, off, minDays, eccentricCatId) {
-  const name = exercise.name;
+  const name = exercise.name, ecc = exercise.ecc || exercise.cat === eccentricCatId;
   if (off === 0) return { code: 'kufizuar', label: 'Kufizuar', reason: `${name}: dita e ndeshjes, vetëm aktivizim.` };
   if (off > 0) {
-    if (exercise.cat === eccentricCatId) return { code: 'jo', label: 'Jo', reason: `${name}: ekscentrik ditën pas ndeshjes, kur muskuli është ende i ngarkuar.` };
+    if (ecc) return { code: 'jo', label: 'Jo', reason: `${name}: ekscentrik ditën pas ndeshjes, kur muskuli është ende i ngarkuar.` };
     return { code: 'po', label: 'Po', reason: `${name}: pas ndeshjes, zgjidh dozë sipas minutave të luajtura.` };
   }
   const n = -off;
-  if (exercise.cat === eccentricCatId && n < minDays) {
+  if (ecc && n < minDays) {
     return { code: 'jo', label: 'Jo', reason: `${name}: ekscentrik në MD-${n}, më pak se ${minDays} ditë (72 orë) para ndeshjes.` };
   }
   const fit = mdFits(exercise.md || category?.md, n);
   if (fit === false) return { code: 'kufizuar', label: 'Kufizuar', reason: `${name}: Biblioteka e vendos në "${exercise.md || category?.md}", jo në MD-${n}.` };
   return { code: 'po', label: 'Po', reason: `${name}: përshtatet me MD-${n}.` };
+}
+
+// ---------- Sequencing (coach's matrices) ----------
+const LABEL = { po: 'Po', kufizuar: 'Kufizuar', jo: 'Jo' };
+// matrix: { "i|j": {v, why} }, i = yesterday (or first stimulus), j = today (or second).
+export function seqVerdict(matrix, i, j) {
+  const c = matrix?.[`${i}|${j}`];
+  return c ? { code: c.v, label: LABEL[c.v], reason: c.why || '' } : null;
+}
+
+// Checks a day's stimuli against the day before, the match the day after, and each other (same day).
+// y, t = stimulus indexes of yesterday's and today's work; matchIdx = index of "Ndeshje".
+export function dayChecks({ next, same, types }, y, t, { matchYesterday = false, matchTomorrow = false, matchIdx = 13 } = {}) {
+  const out = [], seen = new Set(), add = (r, pre) => {
+    if (!r || r.code === 'po') return; const k = pre + r.reason; if (seen.has(k)) return; seen.add(k);
+    out.push({ ...r, reason: `${pre}: ${r.reason}` });
+  };
+  const ys = [...new Set(matchYesterday ? [...y, matchIdx] : y)], ts = [...new Set(t)];
+  for (const a of ys) for (const b of ts) add(seqVerdict(next, a, b), `Dje ${types[a]} → sot ${types[b]}`);
+  if (matchTomorrow) for (const a of ts) add(seqVerdict(next, a, matchIdx), `Sot ${types[a]} → nesër ndeshje`);
+  for (let i = 0; i < ts.length; i++) for (let k = i + 1; k < ts.length; k++) add(seqVerdict(same, ts[i], ts[k]), `Në të njëjtën ditë ${types[ts[i]]} + ${types[ts[k]]}`);
+  return out;
+}
+
+// SSG "reasonable limit" (coach's SSG doc, section 6): too much space for the format.
+// variants = SSG list; perSide = players per team; m2 = m² per player of the pitch being checked.
+export function ssgLimit(variants, perSide, m2, maxSmall = 200) {
+  const out = [];
+  if (perSide < 6 && m2 > maxSmall) out.push(`Mbi ${maxSmall} m²/lojtar te një format nën 6v6: loja shpërndahet dhe humbet kontakti.`);
+  const up = variants.find((v) => v.format === `${perSide + 2}v${perSide + 2}` && /standard/i.test(v.variant));
+  if (up) {
+    const ref = m2PerPlayer(up.length, up.width, up.players, up.neutrals);
+    if (m2 > ref) out.push(`Më shumë hapësirë se ${up.format} Standard (${Math.round(ref)} m²/lj), dy kategori më lart: zgjidh formatin më të madh.`);
+  }
+  return out;
 }
 
 // ---------- Preseason ----------
