@@ -5,6 +5,9 @@ import { PAGES, PRESEASON } from './content.js';
 import { DOCS, MANUAL, PLAN4, SSG_OVER } from './coach-data.js';
 
 let state = S.load();
+// Inside the Android app (Capacitor) the files ship with the APK; native plugins replace browser downloads.
+const NATIVE = !!window.Capacitor?.isNativePlatform?.();
+const APK_URL = 'https://github.com/lami2026ai/performanca-fizike/releases/latest/download/performanca-fizike.apk';
 const $ = (s, r = document) => r.querySelector(s);
 const view = $('#view');
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -275,9 +278,12 @@ const VIEWS = {
 
     <h2>Kopja rezervë</h2>
     <p class="small">Të dhënat ruhen vetëm në këtë telefon. Bëj kopje rezervë herë pas here dhe ruaje në Drive ose email.</p>
-    <div class="row"><button class="btn" id="bkSave">Shkarko kopjen</button><button class="btn ghost" id="bkCopy">Kopjo tekstin</button>
+    <div class="row"><button class="btn" id="bkSave">${NATIVE ? 'Ruaj / dërgo kopjen' : 'Shkarko kopjen'}</button><button class="btn ghost" id="bkCopy">Kopjo tekstin</button>
       <label class="btn ghost" style="display:inline-flex;flex-direction:row;align-items:center;color:var(--ink);font-weight:600">Rikthe nga skedari<input id="bkLoad" type="file" accept="application/json,.json" hidden></label></div>
     <div class="row"><button class="btn danger" id="reset">Kthe vlerat fillestare</button></div>
+    <h2>Aplikacioni Android</h2>
+    <p class="small">${NATIVE ? 'Je te aplikacioni Android. Versionet e reja nuk vijnë vetë: shkarko APK-në e fundit dhe instaloje sipër kësaj; të dhënat mbeten.' : 'Aplikacion i pavarur për Android, punon pa internet. Të dhënat e tij janë të ndara nga ky shfletues: kalo me "Shkarko kopjen" këtu dhe "Rikthe nga skedari" atje.'}</p>
+    <div class="row"><a class="btn ghost" href="${APK_URL}" target="_blank" rel="noopener">Shkarko APK-në e fundit</a></div>
     <p class="small muted">Versioni 0.2 · ${state.exercises.length} ushtrime · ${state.ssg.length} SSG · ${state.players.length} lojtarë · ${state.loads.length} regjistrime</p>`;
   },
 };
@@ -622,7 +628,15 @@ function bindSettings() {
     if (!Number.isFinite(v)) { inp.value = state.config[g][k]; return; }
     state.config[g][k] = v; persist(); toast('U ruajt.');
   });
-  $('#bkSave').onclick = () => {
+  $('#bkSave').onclick = async () => {
+    if (NATIVE) {
+      try {
+        const { Filesystem, Share } = window.Capacitor.Plugins, path = `performanca-${today()}.json`;
+        const { uri } = await Filesystem.writeFile({ path, data: S.exportJSON(state), directory: 'CACHE', encoding: 'utf8' });
+        await Share.share({ title: 'Kopja rezervë', files: [uri] });
+      } catch (err) { if (!/cancel/i.test(err?.message || '')) toast('Kopja nuk u ruajt: ' + (err?.message || 'gabim')); }
+      return;
+    }
     const blob = new Blob([S.exportJSON(state)], { type: 'application/json' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `performanca-${today()}.json`; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
@@ -734,6 +748,6 @@ addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
 render();
 S.askPersistent();
 
-if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+if (!NATIVE && 'serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }

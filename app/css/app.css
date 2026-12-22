@@ -58,8 +58,8 @@ label.check input{width:22px;height:22px;min-height:0}
 .seg{display:flex;flex-wrap:wrap;gap:8px}
 .seg label{flex-direction:row;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:0 12px;min-height:44px;color:var(--ink);font-size:16px}
 .seg input{width:18px;height:18px;min-height:0}
-button.btn{font:600 16px Barlow,sans-serif;min-height:44px;padding:0 18px;border-radius:10px;border:0;background:var(--pitch);color:#fff;cursor:pointer}
-button.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button.btn,a.btn{display:inline-flex;align-items:center;text-decoration:none;font:600 16px Barlow,sans-serif;min-height:44px;padding:0 18px;border-radius:10px;border:0;background:var(--pitch);color:#fff;cursor:pointer}
+button.btn.ghost,a.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
 button.btn.danger{background:transparent;color:var(--jo);border:1px solid var(--line)}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0}
 .result{border-left:4px solid var(--line);padding:6px 0 6px 12px;margin:12px 0}
