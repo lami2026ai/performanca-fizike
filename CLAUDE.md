@@ -103,6 +103,12 @@ Shënim: `Indeksi = %COD + %Neuro`; kontrollo në Excel, p.sh. 3v3 Compact jep 5
 - Kodi: dosja `app/` (HTML/CSS/JS pa build). Formulat në `app/js/logic.js`, vlerat fillestare në `app/js/defaults.js`, testet në `app/tests.html`.
 - ACWR: mesatare rrëshqitëse, akute 7 ditë / kronike 28 ditë (e ndryshueshme te Cilësimet).
 - Hostimi: GitHub Pages, repo publike `lami2026ai/performanca-fizike`, adresa https://lami2026ai.github.io/performanca-fizike/. Çdo push në `main` publikon dosjen `app/` (workflow `pages.yml`). Offline në telefon u konfirmua nga përdoruesi.
+- APK Android: workflow `android.yml` (Capacitor) ndërton dhe publikon APK-në te Releases pas çdo push-i që prek `app/`. Çelësi i nënshkrimit është jashtë projektit.
+- 2026-12-28: tri dritare të reja, të frymëzuara nga funksionet e coach-desk.net (kodi, pamja dhe tekstet janë tonat; mos kopjo ushtrimet apo tekstet e tyre):
+  - **Tabela Taktike** (`#board`): `js/board.js` modeli, animacioni dhe vizatimi SVG (pa DOM); `js/board-ui.js` redaktori; `js/media.js` figurë, GIF, video dhe PDF pa librari.
+  - **Seancat dhe Prezenca** (`#session/<data>`) dhe **Skuadra** (`#squad/<id>`): `js/team-ui.js`. Seancat janë të njëjtat të dhëna me Mikrociklin (`week.days`).
+  - Ngarkesa e seancës nuk regjistrohet për lojtarët e shënuar mungon, me leje ose i lënduar.
+  - Lënë jashtë me qëllim: 12 sportet, disa ekipe, kompeticionet, llogaritë online.
 - Kur ndryshon një skedar të aplikacionit, rrit `CACHE` te `app/sw.js` dhe shtoje skedarin e ri te `SHELL`.
 
 ## 10. Historiku i bisedave

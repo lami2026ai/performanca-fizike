@@ -10,6 +10,9 @@ export const DEFAULT_CONFIG = {
 
 export const MENU = [
   { id: 'microcycle', name: 'Mikrocikli dhe Session Builder', icon: 'calendar', ready: true },
+  { id: 'session',    name: 'Seancat dhe Prezenca',           icon: 'clip',     ready: true },
+  { id: 'board',      name: 'Tabela Taktike',                 icon: 'board',    ready: true },
+  { id: 'squad',      name: 'Skuadra',                        icon: 'people',   ready: true },
   { id: 'load',       name: 'Load Monitor',                   icon: 'pulse',    ready: true },
   { id: 'library',    name: 'Biblioteka',                     icon: 'book',     ready: true },
   { id: 'ssg',        name: 'SSG dhe Përmasat',               icon: 'pitch',    ready: true },

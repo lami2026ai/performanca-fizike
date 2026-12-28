@@ -18,7 +18,7 @@ const coachSequence = () => ({ types: clone(SEQ.types), next: clone(SEQ.next), s
 export const coachSSG = () => SSG_V.map((v) => ({ ...v }));
 
 function fresh() {
-  return { config: clone(DEFAULT_CONFIG), ssg: [], categories: [], exercises: [], players: [], loads: [],
+  return { config: clone(DEFAULT_CONFIG), ssg: [], categories: [], exercises: [], players: [], loads: [], boards: [],
            week: { matchDate: '', days: {} },
            preseason: { refLoad: 2500, start: '', curve: clone(PRESEASON.curve) },
            sequence: coachSequence(), tests: [] };

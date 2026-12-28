@@ -3,6 +3,9 @@ import { MENU, PLANNED } from './defaults.js';
 import * as S from './store.js';
 import { PAGES, PRESEASON } from './content.js';
 import { DOCS, MANUAL, PLAN4, SSG_OVER } from './coach-data.js';
+import { thumb } from './board.js';
+import { boardWindows } from './board-ui.js';
+import { teamWindows } from './team-ui.js';
 
 let state = S.load();
 // Inside the Android app (Capacitor) the files ship with the APK; native plugins replace browser downloads.
@@ -26,6 +29,9 @@ const ICONS = {
   pulse: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
   book: '<path d="M4 4h6a3 3 0 013 3v13a2 2 0 00-2-2H4zM20 4h-6a3 3 0 00-3 3v13a2 2 0 012-2h7z"/>',
   pitch: '<rect x="2" y="5" width="20" height="14" rx="1"/><path d="M12 5v14"/><circle cx="12" cy="12" r="3"/>',
+  board: '<rect x="3" y="4" width="18" height="14" rx="1"/><circle cx="8" cy="13" r="1.6"/><path d="M10.5 11.5L16 8M13 8h3v3M9 21l3-3 3 3"/>',
+  clip: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zM8.5 11h7M8.5 15h5"/>',
+  people: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-4 2.5-6 6-6s6 2 6 6M16 5.2a3 3 0 010 5.6M17.5 14.4c2.2.7 3.5 2.6 3.5 5.6"/>',
   arrows: '<path d="M4 8h13l-3-3M20 16H7l3 3"/>',
   flame: '<path d="M12 3c1 4 5 6 5 11a5 5 0 01-10 0c0-3 2-4 2-7 2 1 3 3 3 5"/>',
   shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
@@ -38,6 +44,34 @@ const ICONS = {
   chev: '<path d="M9 5l7 7-7 7"/>',
 };
 const icon = (k, cls = '') => `<svg viewBox="0 0 24 24" class="${cls}" aria-hidden="true">${ICONS[k]}</svg>`;
+
+// iPhone and iPad (iPadOS reports itself as a Mac with a touch screen).
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+// Saves a file: download in the browser, share sheet inside the Android app and on iPhone (installed web apps there cannot download).
+async function saveFile(name, blob) {
+  if (NATIVE) {
+    const { Filesystem, Share } = window.Capacitor.Plugins;
+    const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = () => no(new Error('Skedari nuk u lexua.')); r.readAsDataURL(blob); });
+    const { uri } = await Filesystem.writeFile({ path: name, data, directory: 'CACHE' });
+    try { await Share.share({ title: name, files: [uri] }); } catch (e) { if (!/cancel/i.test(e?.message || '')) throw e; }
+    return;
+  }
+  if (IOS) {
+    const file = new File([blob], name, { type: blob.type });
+    if (navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); return; }
+      catch (e) {
+        if (e.name === 'AbortError') return;
+        // A long export outlives the tap that started it; iOS then wants a new tap before it opens the share sheet.
+        openDialog(`<h3>Skedari është gati</h3><p>${esc(name)}</p><div class="row"><button class="btn" value="ok">Ruaj ose dërgo</button><button class="btn ghost" value="cancel">Anulo</button></div>`,
+          () => { navigator.share({ files: [file] }).catch((x) => { if (x.name !== 'AbortError') toast('Skedari nuk u dërgua.'); }); });
+        return;
+      }
+    }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 20000);
+}
 
 // ---------- Dialog helper (no alert/confirm) ----------
 function openDialog(html, onSubmit) {
@@ -104,6 +138,23 @@ function labelTables(root) {
 const seqName = (i) => state.sequence.types[i] ?? '—';
 const MATCH = () => { const i = state.sequence.types.findIndex((t) => /ndeshje/i.test(t)); return i < 0 ? 13 : i; };
 
+// ---------- Session checks (microcycle and session plan) ----------
+const catOf = (e) => state.categories.find((c) => c.id === e.cat);
+const stim = (e) => e.seq ?? catOf(e)?.seq;
+const exOf = (date) => (state.week.days[date]?.items || []).map((it) => state.exercises.find((e) => e.id === it.ex)).filter(Boolean);
+// Day in the match week, or null when the date is outside MD-6 to MD+1.
+const weekOff = (date) => { const m = state.week.matchDate; if (!m) return null; const o = L.mdOffset(date, m); return o >= -6 && o <= 1 ? o : null; };
+const checkExercise = (e, date) => { const off = weekOff(date); return off == null ? null : L.placeCheck(e, catOf(e), off, state.config.eccentric.minDays, ''); };
+function checksFor(date) {
+  const off = weekOff(date);
+  const rows = (state.week.days[date]?.items || []).map((it) => { const e = state.exercises.find((x) => x.id === it.ex); return { it, e, r: e ? checkExercise(e, date) : null }; });
+  // The coach's matrices: day after (yesterday -> today, today -> match) and same day.
+  const ys = exOf(addDays(date, -1)).map(stim).filter(Number.isInteger), ts = rows.filter((x) => x.e).map((x) => stim(x.e)).filter(Number.isInteger);
+  const extra = ts.length ? L.dayChecks(state.sequence, ys, ts, { matchYesterday: off === 1, matchTomorrow: off === -1, matchIdx: MATCH() }) : [];
+  const all = [...rows.map((x) => x.r).filter(Boolean), ...extra];
+  return { rows, extra, w: all.length ? L.worst(all) : null };
+}
+
 // ---------- Views ----------
 const VIEWS = {
   home() {
@@ -131,7 +182,7 @@ const VIEWS = {
     return `
     <label class="check"><input type="checkbox" id="ssgHeavy" ${heavy ? 'checked' : ''}> Pas stimuli të rëndë (ekscentrik, forcë maksimale, speed, RSA)</label>
     <div class="scroll"><table><thead><tr><th>Format</th><th>Përmasat (m²/lj)</th><th class="num">Aer.</th><th class="num">Neuro</th><th class="num">COD</th><th class="num">RSA</th><th class="num">Speed</th><th class="num">Forcë</th><th class="num">Indeksi</th><th>Verdikti</th></tr></thead><tbody>${rows}</tbody></table></div>
-    <div class="row"><button class="btn ghost" id="ssgAdd">Shto variant</button><span class="muted small">${state.ssg.length} variante. Prek një rresht për ta ndryshuar.</span></div>
+    <div class="row"><button class="btn ghost" id="ssgAdd">Shto variant</button><span class="muted small">${state.ssg.length} variante. Prek një rresht për ta ndryshuar ose vizatuar.</span></div>
     <p class="small muted">Variantet Compact / Standard / Extended dhe përqindjet janë nga dokumenti yt "LSG/MSG/SSG: formatet dhe përmasat" (seksioni 5B). Janë vlerësime praktike: ndryshoji këtu.</p>
 
     <h2>Formate me epërsi numerike (rondo)</h2>
@@ -185,7 +236,8 @@ const VIEWS = {
       <dl>${EX_FIELDS.filter(([f]) => e[f]).map(([f, t]) => `<dt>${t}</dt><dd>${esc(e[f])}</dd>`).join('')}
       ${!e.md && k?.md ? `<dt>Vendi në javë (nga kategoria)</dt><dd>${esc(k.md)}</dd>` : ''}${!e.rec && k?.recovery ? `<dt>Rikuperimi (nga kategoria)</dt><dd>${esc(k.recovery)}</dd>` : ''}
       ${Number.isInteger(sq) ? `<dt>Stimuli në matricë</dt><dd>${esc(seqName(sq))}</dd>` : ''}</dl>
-      <div class="row"><button class="btn ghost" data-edit="${esc(e.id)}">Ndrysho</button><button class="btn danger" data-del="${esc(e.id)}">Fshi</button></div></details>`; }).join('')
+      ${boards.find(e.board) ? `<a class="exb" href="#board/${esc(e.board)}" aria-label="Hap tabelën taktike">${thumb(boards.find(e.board))}</a>` : ''}
+      <div class="row">${boards.find(e.board) ? `<button class="btn ghost" data-unboard="${esc(e.id)}">Hiq tabelën</button>` : `<button class="btn ghost" data-draw="${esc(e.id)}">Vizato</button>`}<button class="btn ghost" data-edit="${esc(e.id)}">Ndrysho</button><button class="btn danger" data-del="${esc(e.id)}">Fshi</button></div></details>`; }).join('')
       : `<p class="muted">${state.exercises.length ? 'Asnjë ushtrim nuk përputhet me kërkimin.' : 'Biblioteka është bosh. Shto ushtrimin e parë; kartela ka zbatimin, çfarë ngarkon, kujdesin, ditën në javë (MD) dhe rikuperimin.'}</p>`}
 
     <details class="explain"><summary>Kategoritë (${state.categories.length})</summary>
@@ -284,7 +336,7 @@ const VIEWS = {
     <h2>Aplikacioni Android</h2>
     <p class="small">${NATIVE ? 'Je te aplikacioni Android. Versionet e reja nuk vijnë vetë: shkarko APK-në e fundit dhe instaloje sipër kësaj; të dhënat mbeten.' : 'Aplikacion i pavarur për Android, punon pa internet. Të dhënat e tij janë të ndara nga ky shfletues: kalo me "Shkarko kopjen" këtu dhe "Rikthe nga skedari" atje.'}</p>
     <div class="row"><a class="btn ghost" href="${APK_URL}" target="_blank" rel="noopener">Shkarko APK-në e fundit</a></div>
-    <p class="small muted">Versioni 0.2 · ${state.exercises.length} ushtrime · ${state.ssg.length} SSG · ${state.players.length} lojtarë · ${state.loads.length} regjistrime</p>`;
+    <p class="small muted">Versioni 0.3 · ${state.boards.length} tabela · ${state.exercises.length} ushtrime · ${state.ssg.length} SSG · ${state.players.length} lojtarë · ${state.loads.length} regjistrime</p>`;
   },
 };
 
@@ -313,24 +365,13 @@ Object.assign(VIEWS, {
       <p class="muted">Vendos datën e ndeshjes dhe aplikacioni ndërton javën MD-6 deri MD+1.</p>`;
     const offs = [-6, -5, -4, -3, -2, -1, 0, 1];
     const sel = state.ui?.mDay && offs.includes(L.mdOffset(state.ui.mDay, m)) ? state.ui.mDay : (offs.map((o) => addDays(m, o)).find((d) => d >= today()) || addDays(m, -4));
-    const catOf = (e) => state.categories.find((c) => c.id === e.cat);
-    const stim = (e) => e.seq ?? catOf(e)?.seq;
-    const exOf = (date) => (w.days[date]?.items || []).map((it) => state.exercises.find((e) => e.id === it.ex)).filter(Boolean);
-    const checks = (date) => {
-      const off = L.mdOffset(date, m), items = exOf(date);
-      const r = items.map((e) => L.placeCheck(e, catOf(e), off, minD, ''));
-      // The coach's matrices: day after (yesterday -> today, today -> match) and same day.
-      const ys = exOf(addDays(date, -1)).map(stim).filter(Number.isInteger), ts = items.map(stim).filter(Number.isInteger);
-      const extra = items.length ? L.dayChecks(state.sequence, ys, ts, { matchYesterday: off === 1, matchTomorrow: off === -1, matchIdx: MATCH() }) : [];
-      return { items, r, extra, w: items.length ? L.worst([...r, ...extra]) : null };
-    };
     const rows = offs.map((o) => {
-      const d = addDays(m, o), c = checks(d), day = w.days[d];
+      const d = addDays(m, o), c = checksFor(d), day = w.days[d];
       return `<tr class="click${d === sel ? ' sel' : ''}" data-day="${d}"><td><b>${L.mdLabel(o)}</b></td><td>${esc(dayName(d))}</td>
-        <td>${c.items.length ? `${c.items.length} ushtrime${day?.minutes ? ` · ${day.minutes} min` : ''}` : '<span class="muted">—</span>'}</td>
+        <td>${c.rows.length ? `${day?.title ? esc(day.title) + ' · ' : ''}${c.rows.length} ushtrime${day?.minutes ? ` · ${day.minutes} min` : ''}` : '<span class="muted">—</span>'}</td>
         <td>${c.w ? vb(c.w.code) : ''}</td><td>${day?.done ? icon('check', 'okc') : ''}</td></tr>`;
     }).join('');
-    const off = L.mdOffset(sel, m), day = w.days[sel] || { items: [] }, c = checks(sel);
+    const off = L.mdOffset(sel, m), day = w.days[sel] || { items: [] }, c = checksFor(sel);
     const cat = state.ui?.mCat || state.categories[0]?.id;
     const opts = state.exercises.filter((e) => e.cat === cat).map((e) => {
       const r = L.placeCheck(e, catOf(e), off, minD, '');
@@ -341,9 +382,10 @@ Object.assign(VIEWS, {
     <div class="scroll"><table><thead><tr><th>Dita</th><th>Data</th><th>Seanca</th><th>Kontrolli</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
     <h2>${L.mdLabel(off)} · ${esc(dayName(sel))}</h2>
     <div class="card">
-      ${c.items.length ? c.items.map((e, i) => `<div class="item"><div><b>${esc(e.name)}</b> ${vb(c.r[i].code)}<br><span class="small muted">${esc(c.r[i].reason)}</span></div><button class="btn ghost sm" data-rm="${i}" aria-label="Hiq">×</button></div>`).join('')
+      ${c.rows.length ? c.rows.map(({ it, e, r }, i) => `<div class="item"><div><b>${esc(e?.name || boards.find(it.board)?.name || 'Ushtrim i fshirë')}</b> ${r ? vb(r.code) : ''}<br><span class="small muted">${esc(r?.reason || 'Vetëm tabelë taktike, pa kontroll ngarkese.')}</span></div><button class="btn ghost sm" data-rm="${i}" aria-label="Hiq">×</button></div>`).join('')
         : '<p class="muted">Seanca është bosh. Shto ushtrime nga Biblioteka.</p>'}
       ${c.extra.map((x) => `<div class="result ${x.code}">${vb(x.code)}<p>${esc(x.reason)}</p></div>`).join('')}
+      <div class="row"><a class="btn ghost" href="#session/${sel}">Hap planin, prezencën dhe PDF</a></div>
       <div class="grid" style="margin-top:10px">
         <label>Kategoria<select id="mCat">${state.categories.map((k) => `<option value="${esc(k.id)}" ${k.id === cat ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select></label>
         <label>Ushtrimi<select id="mEx">${opts || '<option value="">Asnjë ushtrim</option>'}</select></label>
@@ -357,7 +399,7 @@ Object.assign(VIEWS, {
     <details class="explain"><summary>Si kontrollohet seanca</summary>
       <p>Çdo ushtrim krahasohet me "vendin në javë" në Bibliotekë (ose të kategorisë së tij). Ekscentriku në më pak se ${minD} ditë para ndeshjes merr <b>Jo</b> (rregulli 72 orë); ushtrimi jashtë ditës së sugjeruar merr <b>Kufizuar</b>.</p>
       <p>Pastaj çdo ushtrim kthehet në stimulin e matricës tënde 14×14 (nga kategoria, ose i vendosur te ushtrimi) dhe kontrollohet me <b>matricën "ditën pas"</b>: dje → sot, ndeshja dje (MD+1) → sot, sot → ndeshja nesër (MD-1). Stimujt e së njëjtës ditë kontrollohen me <b>matricën "brenda ditës"</b>. Shfaqen vetëm Kufizuar dhe Jo, me shpjegimin tënd nga Rregullat e Sekuencimit.</p>
-      <p>"Seanca u krye" regjistron RPE × minuta për çdo lojtar te Load Monitor. Ndrysho aty RPE-në individuale nëse ndryshon.</p>
+      <p>"Seanca u krye" regjistron RPE × minuta te Load Monitor për çdo lojtar, përveç atyre që te prezenca janë shënuar mungon, me leje ose i lënduar. Ndrysho aty RPE-në individuale nëse ndryshon.</p>
     </details>
     ${manual(1, 14, 16, 19)}`;
   },
@@ -528,8 +570,9 @@ function editSSG(id) {
     ${n('players', 'Lojtarë')}${n('neutrals', 'Neutralë')}${n('length', 'Gjatësia m')}${n('width', 'Gjerësia m')}
     ${n('aer', 'Aer. %')}${n('neuro', 'Neuro %')}${n('cod', 'COD %')}${n('rsa', 'RSA %')}${n('speed', 'Speed %')}${n('force', 'Forcë %')}</div>
     <label>Shënime: çfarë punon, rrit, rrezikon, kur në javë<textarea name="notes">${esc(v.notes)}</textarea></label>
-    <div class="row"><button class="btn" value="save">Ruaj</button><button class="btn ghost" value="cancel" formnovalidate>Anulo</button>${id ? '<button class="btn danger" value="del" formnovalidate>Fshi</button>' : ''}</div>`,
+    <div class="row"><button class="btn" value="save">Ruaj</button><button class="btn ghost" value="cancel" formnovalidate>Anulo</button>${id ? '<button class="btn ghost" value="draw" formnovalidate>Vizato në tabelë</button><button class="btn danger" value="del" formnovalidate>Fshi</button>' : ''}</div>`,
   (fd, act) => {
+    if (act === 'draw') { setTimeout(() => boards.createFromSSG(v)); return; }
     if (act === 'del') { state.ssg = state.ssg.filter((x) => x.id !== id); persist(); render(); return; }
     const o = { id: id || S.uid(), format: fd.get('format').trim(), variant: fd.get('variant').trim(), notes: fd.get('notes').trim() };
     for (const k of ['players', 'neutrals', 'length', 'width', 'aer', 'neuro', 'cod', 'rsa', 'speed', 'force']) o[k] = num(fd.get(k));
@@ -545,6 +588,8 @@ function bindLibrary() {
   $('#exAdd').onclick = () => editExercise();
   view.querySelectorAll('[data-edit]').forEach((b) => b.onclick = () => editExercise(b.dataset.edit));
   view.querySelectorAll('[data-del]').forEach((b) => b.onclick = () => confirmBox('Ta fshij këtë ushtrim?', 'Fshi', () => { state.exercises = state.exercises.filter((e) => e.id !== b.dataset.del); persist(); render(); }));
+  view.querySelectorAll('[data-draw]').forEach((b) => b.onclick = () => boards.createForExercise(state.exercises.find((e) => e.id === b.dataset.draw)));
+  view.querySelectorAll('[data-unboard]').forEach((b) => b.onclick = () => { delete state.exercises.find((e) => e.id === b.dataset.unboard).board; persist(); render(); toast('Tabela u hoq nga ushtrimi, por mbetet te Tabela Taktike.'); });
   view.querySelectorAll('[data-cat-edit]').forEach((tr) => tr.onclick = () => editCategory(tr.dataset.catEdit));
   $('#catAdd').onclick = () => editCategory();
 }
@@ -607,10 +652,17 @@ function bindLoad() {
     e.preventDefault(); const n = $('#pName').value.trim(); if (!n) return;
     state.players.push({ id: S.uid(), name: n }); persist(); render(); $('#pName').focus();
   };
-  view.querySelectorAll('[data-pdel]').forEach((b) => b.onclick = () => confirmBox('Ta heq lojtarin dhe ngarkesat e tij?', 'Hiq', () => {
-    state.players = state.players.filter((p) => p.id !== b.dataset.pdel); state.loads = state.loads.filter((x) => x.player !== b.dataset.pdel); persist(); render();
-  }));
+  view.querySelectorAll('[data-pdel]').forEach((b) => b.onclick = () => removePlayer(b.dataset.pdel, render));
   view.querySelectorAll('[data-ldel]').forEach((b) => b.onclick = () => { state.loads = state.loads.filter((x) => x.id !== b.dataset.ldel); persist(); render(); });
+}
+
+// Removes the player with everything recorded about them (loads, tests, attendance, injuries).
+function removePlayer(id, then) {
+  confirmBox('Ta fshij lojtarin me ngarkesat, testet, prezencën dhe dëmtimet e tij?', 'Fshi', () => {
+    state.players = state.players.filter((p) => p.id !== id); state.loads = state.loads.filter((x) => x.player !== id); state.tests = state.tests.filter((x) => x.player !== id);
+    Object.values(state.week.days).forEach((d) => { if (d.att) delete d.att[id]; });
+    persist(); then();
+  });
 }
 
 function bindPrevention() {
@@ -629,17 +681,8 @@ function bindSettings() {
     state.config[g][k] = v; persist(); toast('U ruajt.');
   });
   $('#bkSave').onclick = async () => {
-    if (NATIVE) {
-      try {
-        const { Filesystem, Share } = window.Capacitor.Plugins, path = `performanca-${today()}.json`;
-        const { uri } = await Filesystem.writeFile({ path, data: S.exportJSON(state), directory: 'CACHE', encoding: 'utf8' });
-        await Share.share({ title: 'Kopja rezervë', files: [uri] });
-      } catch (err) { if (!/cancel/i.test(err?.message || '')) toast('Kopja nuk u ruajt: ' + (err?.message || 'gabim')); }
-      return;
-    }
-    const blob = new Blob([S.exportJSON(state)], { type: 'application/json' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `performanca-${today()}.json`; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    try { await saveFile(`performanca-${today()}.json`, new Blob([S.exportJSON(state)], { type: 'application/json' })); }
+    catch (err) { toast('Kopja nuk u ruajt: ' + (err?.message || 'gabim')); }
   };
   $('#bkCopy').onclick = async () => { try { await navigator.clipboard.writeText(S.exportJSON(state)); toast('U kopjua.'); } catch { toast('Kopjimi nuk u lejua.'); } };
   $('#bkLoad').onchange = async (e) => {
@@ -669,9 +712,10 @@ function bindMicro() {
     const d = dayObj();
     if (!(d.rpe > 0 && d.minutes > 0)) { toast('Vendos RPE dhe minutat.'); return; }
     if (!state.players.length) { toast('Shto lojtarët te Load Monitor.'); return; }
-    const ts = new Date().toISOString();
-    state.players.forEach((p) => state.loads.push({ id: S.uid() + p.id, player: p.id, date: sel, rpe: d.rpe, minutes: d.minutes, ts, session: sel }));
-    d.done = true; state.ui = { ...state.ui, mDay: sel }; persist(); toast(`Ngarkesa u regjistrua për ${state.players.length} lojtarë.`); render();
+    const ts = new Date().toISOString(), who = L.trained(state.players, d.att);
+    if (!who.length) { toast('Asnjë lojtar nuk është prezent te kjo seancë.'); return; }
+    who.forEach((p) => state.loads.push({ id: S.uid() + p.id, player: p.id, date: sel, rpe: d.rpe, minutes: d.minutes, ts, session: sel }));
+    d.done = true; state.ui = { ...state.ui, mDay: sel }; persist(); toast(`Ngarkesa u regjistrua për ${who.length} lojtar${who.length > 1 ? 'ë' : ''}.`); render();
   });
   $('#mUndo')?.addEventListener('click', () => confirmBox('Të anuloj kryerjen dhe të heq ngarkesat e kësaj seance?', 'Anulo kryerjen', () => {
     state.loads = state.loads.filter((x) => x.session !== sel); dayObj().done = false; state.ui = { ...state.ui, mDay: sel }; persist(); render();
@@ -729,20 +773,27 @@ function bindTests() {
 const BIND = { ssg: bindSSG, library: bindLibrary, load: bindLoad, prevention: bindPrevention, settings: bindSettings,
   microcycle: bindMicro, preseason: bindPreseason, sequence: bindSequence, tests: bindTests };
 
+// ---------- Windows kept in their own files ----------
+const ctx = { $, esc, num, view, S, state: () => state, persist, render: () => render(), toast, openDialog, confirmBox, saveFile, badge, vb, dayName, today, checksFor, checkExercise, removePlayer, EX_FIELDS };
+const boards = boardWindows(ctx); ctx.boards = boards;
+const WIN = { board: boards, ...teamWindows(ctx) };
+
 // ---------- Router ----------
 function render() {
-  const id = location.hash.slice(1) || 'home';
+  const [id, arg] = (location.hash.slice(1) || 'home').split('/').map(decodeURIComponent);
   const m = MENU.find((x) => x.id === id);
   const known = id === 'home' || id === 'settings' || m;
   const key = known ? id : 'home';
-  $('#title').textContent = key === 'home' ? 'Performanca fizike' : key === 'settings' ? 'Cilësimet' : m.name;
+  $('#title').textContent = key === 'home' ? 'Performanca fizike' : key === 'settings' ? 'Cilësimet' : WIN[key] ? WIN[key].title(arg) : m.name;
   $('#back').hidden = key === 'home';
-  view.innerHTML = VIEWS[key] ? VIEWS[key]() : planned(key);
+  boards.leave();
+  view.innerHTML = WIN[key] ? WIN[key].html(arg) : VIEWS[key] ? VIEWS[key]() : planned(key);
   labelTables(view);
-  BIND[key]?.();
+  WIN[key] ? WIN[key].bind(arg) : BIND[key]?.();
 }
 
-$('#back').onclick = () => { location.hash = ''; };
+// Detail pages (#board/id) go back to their list, lists go home.
+$('#back').onclick = () => { const [id, arg] = location.hash.slice(1).split('/'); location.hash = arg ? id : ''; };
 $('#settings').onclick = () => { location.hash = 'settings'; };
 addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
 render();

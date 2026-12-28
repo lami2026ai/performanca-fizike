@@ -5,6 +5,8 @@
 <script type="module">
 import * as L from './js/logic.js';
 import { DEFAULT_CONFIG as C } from './js/defaults.js';
+import * as B from './js/board.js';
+import { lzw } from './js/media.js';
 import { SSG_V, LIB_CATS, LIB_EX, SEQ, SSG_OVER } from './js/coach-data.js';
 const out = document.getElementById('out'); let pass = 0, fail = 0;
 const t = (name, got, want) => {
@@ -93,6 +95,44 @@ t('Kufiri: 4v4 Standard brenda', L.ssgLimit(SSG_V, 4, 94).length, 0);
 t('Kufiri: 1v1 me 90x60 jashtë', L.ssgLimit(SSG_V, 1, 2700).length > 0, true);
 t('Ekscentrik me flamur: Jo në MD-3', L.placeCheck({ name: 'Nordic', ecc: true, cat: 'k6' }, { md: 'MD-4' }, -3, 4, 'x').code, 'jo');
 t('Ekscentrik me flamur: Po në MD-4', L.placeCheck({ name: 'Nordic', ecc: true, cat: 'k6' }, { md: 'MD-4' }, -4, 4, 'x').code, 'po');
+
+// Tactical board
+{
+  const b = B.newBoard({ id: 'x', pitch: 'grid', len: 30, wid: 20 });
+  b.frames[0].objs = [{ id: 'p1', k: 'p', team: 'a', x: 5, y: 5 }, { id: 'b1', k: 'ball', x: 5.5, y: 5 }, { id: 'l1', k: 'l', s: 'pass', x: 5.5, y: 5, x2: 20, y2: 10 }, { id: 'l2', k: 'l', s: 'run', x: 5, y: 5, x2: 15, y2: 15, cx: 5, cy: 15 }];
+  const n = B.nextFrame(b, b.frames[0]), o = (id) => { const q = n.objs.find((x) => x.id === id); return q && [q.x, q.y]; };
+  t('Kuadri i ri: lojtari te fundi i vrapimit', o('p1'), [15, 15]);
+  t('Kuadri i ri: topi te fundi i pasit', o('b1'), [20, 10]);
+  t('Kuadri i ri: shigjetat pastrohen', n.objs.some((x) => x.k === 'l'), false);
+  b.frames.push(n);
+  const mid = B.sceneAt(b, b.frames, .75).objs.find((x) => x.id === 'p1');
+  t('Animacioni ndjek vrapimin e lakuar', [mid.x, mid.y], [7.5, 12.5]);
+  t('Kohëzgjatja: 1 kalim + ndalesa', B.duration(b.frames), 2.5);
+  b.vars.push({ id: 'v', name: 'A', at: 0, frames: [B.clone(n), B.clone(n)] });
+  t('Varianti: kuadri 1 + 2 të vetat', B.lineFrames(b, 0).length, 3);
+  t('Kuadrot pas 1 përfshijnë variantin', B.laterFrames(b, -1, 0).length, 3);
+  t('Kuadrot pas 2 në variant', B.laterFrames(b, 0, 1).length, 1);
+  t('Emri i lojtarit nuk fut HTML', B.drawObj(b, { k: 'p', team: 'a', x: 1, y: 1, name: '<img>' }).includes('<img'), false);
+}
+t('Formacioni 4-3-3 ka 11 lojtarë', B.formation(B.newBoard({ id: 'y' }), '4-3-3', 'a').length, 11);
+t('Formati "4v4+2"', B.parseFormat('4v4+2'), { a: 4, b: 4 });
+t('Përmasat "30 x 25 m"', B.parseSize('30 x 25 m'), { len: 30, wid: 25 });
+t('Përmasat pa numra', B.parseSize('sipas hapësirës'), null);
+{ // GIF compression: decode what lzw() wrote and compare.
+  const px = Uint8Array.from({ length: 60000 }, (_, i) => (i * i >> 7) % 251), z = lzw(8, px), out = []; let pos = 0, size = 9, dict, prev = null;
+  const read = () => { let c = 0; for (let i = 0; i < size; i++, pos++) c |= (z[pos >> 3] >> (pos & 7) & 1) << i; return c; };
+  const reset = () => { dict = Array.from({ length: 258 }, (_, i) => [i]); size = 9; prev = null; };
+  reset(); for (;;) { const c = read(); if (c === 256) { reset(); continue; } if (c === 257 || out.length > 70000) break;
+    const e = dict[c] || [...prev, prev[0]]; out.push(...e); if (prev && dict.length < 4096) dict.push([...prev, e[0]]); prev = e; if (dict.length === 1 << size && size < 12) size++; }
+  t('GIF: pikselat dalin njësoj pas dekodimit', out.length === px.length && out.every((v, i) => v === px[i]), true);
+}
+// Attendance
+{
+  const days = { a: { att: { x: 'p' } }, b: { att: { x: 'v' } }, c: { att: { x: 'm' } }, d: { att: { y: 'p' } }, e: {} }, r = L.attendance(days, 'x');
+  t('Prezenca: 2 nga 3 seanca', [r.rate, r.total], [67, 3]);
+  t('Ngarkesa vetëm për të pranishmit', L.trained([{ id: 'x' }, { id: 'y' }, { id: 'z' }, { id: 'w' }], { x: 'm', y: 'v', w: 'l' }).map((p) => p.id), ['y', 'z']);
+  t('Minutat e planit', L.sessionMinutes([{ min: 15 }, {}, { min: 20 }]), 35);
+}
 
 document.getElementById('sum').textContent = `${pass} kaluan, ${fail} dështuan`;
 document.title = `Teste: ${pass}/${pass + fail}`;

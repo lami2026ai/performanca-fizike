@@ -106,6 +106,18 @@ export function eccentricCheck(daysToMatch, muscle, minDays) {
 
 // ---------- Microcycle ----------
 // Offset of a date from match day in days: -4 = MD-4, 0 = MD, +1 = MD+1.
+// ---------- Attendance and session plan ----------
+// att codes: p present, v late, m missing, a excused, l injured. Rate = (present + late) / marked sessions.
+export function attendance(days, playerId) {
+  const c = { p: 0, v: 0, m: 0, a: 0, l: 0, total: 0, rate: 0 };
+  for (const d of Object.values(days)) { const s = d.att?.[playerId]; if (s in c && s.length === 1) { c[s]++; c.total++; } }
+  c.rate = c.total ? Math.round((c.p + c.v) / c.total * 100) : 0;
+  return c;
+}
+// Who gets the session's load: everyone except players marked missing, excused or injured.
+export const trained = (players, att = {}) => players.filter((p) => !['m', 'a', 'l'].includes(att[p.id]));
+export const sessionMinutes = (items) => (items || []).reduce((s, it) => s + (Number(it.min) || 0), 0);
+
 export const mdOffset = (dateIso, matchIso) => dayNum(dateIso) - dayNum(matchIso);
 export const mdLabel = (off) => (off === 0 ? 'MD' : off < 0 ? `MD${off}` : `MD+${off}`);
 
